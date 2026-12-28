@@ -9,7 +9,13 @@
 ## 動作要件
 
 - WSL2 / Linux(検証環境: WSL2 Ubuntu)
-- `python3` が PATH にあること(L2 ルール強制エンジンの実行に必要。不在時は L1+advisory のみで動作)
+- `python3` が PATH にあること(L2 ルール強制エンジンの実行に必要)
+- Claude Code 2.1.295 以降(フックが動けないときに操作を止める `onFailure` に必要)
+
+> **編集と Bash がすべて止まったとき**: エラーに `blocking because onFailure is "block"` と出ていれば、フックが起動できないか、30 秒で返っていない。フックは導入マシンの全プロジェクトで動くため、`/harness:init` をしていないプロジェクトでも止まる。Claude には直せないので、人間がターミナルで次のどちらかを行う。
+>
+> - `python3 --version` が通るように直す
+> - `claude plugin disable harness@meta-harness` で一時的に無効にする(戻すときは `enable`)。無効の間、L2 のルールは効かない
 
 ## 構造
 
@@ -17,12 +23,18 @@
 harness-marketplace/
 ├── .claude-plugin/marketplace.json    # 配布カタログ
 └── plugins/harness/                   # プラグイン本体(共通・不変層)
-    ├── .claude-plugin/plugin.json     # version 0.2.1
+    ├── .claude-plugin/plugin.json     # version 0.3.1
     ├── hooks/hooks.json               # PreToolUse: 編集系 + Bash で harness-guard を起動
-    ├── scripts/harness-guard.py       # ルール強制エンジン(Python3 標準ライブラリのみ)
-    └── skills/init/                   # /harness:init
-        ├── SKILL.md
-        └── templates/                 # 生成物の雛形(プロジェクト固有・可変層の源)
+    ├── scripts/                       # Python3 標準ライブラリのみ
+    │   ├── harness-guard.py           # ルール強制エンジン
+    │   └── harness-verify.py          # 整合検証エンジン(check / render / template)
+    ├── skills/
+    │   ├── init/                      # /harness:init
+    │   │   ├── SKILL.md
+    │   │   └── templates/             # 生成物の雛形(プロジェクト固有・可変層の源)
+    │   ├── verify/                    # /harness:verify
+    │   └── git-flow/                  # 出荷ワークフロー
+    └── tests/                         # pytest(guard / verify)
 ```
 
 ## v0.2 の中核: 三層強制モデル
@@ -31,13 +43,13 @@ harness-marketplace/
 |---|---|---|
 | L1 | permissions の deny(bypass 貫通) | init が `.claude/settings.json` に生成 |
 | L2 | harness-guard.py(全許可モードで発火) | プラグイン同梱。プロジェクトの `.claude/harness-rules.json` を実行時に読む |
-| L3 | prompt/agent フック(意味判定) | 未実装(検討中)。該当ルールは advisory |
+| L3 | prompt/agent フック(意味判定) | 不採用(2026-12-29 決定)。該当ルールは advisory |
 
 ルールは `action`(deny=NEVER / ask=CONFIRM)×`layer` の二軸。CONFIRM はモード対応: 通常モード=確認ダイアログ / bypassPermissions=**deny+停止指示**(自律実行は人間の承認が要る操作で停止し、計画を提示して終わる)。
 
-**ask の実効性(v0.2 実機検証):** 主戦場は **auto/acceptEdits モードでの割り込み**(自動承認中に本来出ないダイアログを出す)と **bypass での停止変換**。通常モードでは標準確認に紛れて区別できない。
+**ask の実効性(v0.2 実機検証):** 主戦場は **auto/acceptEdits モードでの割り込み**(自動承認中に本来出ないダイアログを出す)と **bypass での停止変換**。通常モードでは標準の確認に理由文が添えられるだけで、確認の回数は変わらない。
 
-失敗時挙動: ルールファイル**不在=オープン**(未導入プロジェクトを邪魔しない)/ **破損=クローズ** / 内部エラー=準クローズ。詳細は設計書 rev.2 参照。
+失敗時挙動: ルールファイル**不在=オープン**(未導入プロジェクトを邪魔しない)/ **破損=クローズ** / 内部エラー=準クローズ / フック自体が動けない=クローズ(`onFailure`、v0.3.1)。詳細は設計書 rev.2 参照。
 
 > **脅威モデル**: このエンジンが守るのは誠実なエージェントの逸脱・ミス・コンテキスト喪失。v0.2.1 で「**誠実なフォールバック迂回**」(編集ツール失敗時に Bash の `>>`/`sed -i` 等へ自然に流れる経路 — 実機で実証)を明示的に守備範囲へ追加し、companion ルールで塞いだ。ただし regex はヒューリスティック(`cd` 後の相対パス・変数展開・インタプリタ経由の書込は拾えない)。意図的・回避的な迂回への防御は sandbox / OS レベル隔離の領域(フェーズ成熟度 3〜4 で検討)。
 
@@ -62,6 +74,24 @@ harness-marketplace/
 - **既存プロジェクトの移行**: [docs/MIGRATION-0.2.2-to-0.3.md](docs/MIGRATION-0.2.2-to-0.3.md)(rules.md のマーカー差し替え+初回 render のみ)
 - 設計記録: [docs/design/harness-verify-spec.md](docs/design/harness-verify-spec.md)
 
+## v0.3.1 の変更点
+
+新機能なし。古い記述と抜け漏れの整理、および Claude Code 2.1.358 での再検証に基づく修正。
+
+**挙動が変わるもの**
+
+1. **フックが動けないときは操作を止める**: `hooks.json` に `"onFailure": "block"` を追加した。これまでは、python3 が無い・起動に失敗する・30 秒で返らない場合に、禁止コマンドも調べずに通っていた。代わりに、python3 が壊れると未導入のプロジェクトでも編集と Bash が止まる(直し方は「動作要件」)。ルールファイルが無いプロジェクトを素通しする挙動は変わらない
+2. **不備のある `match` を設定破損として止める**(設計レビュー指摘6): hook ルールの `match` に `tool` と、`command_regex` か `path_glob` がそろっていなければ、ルール違反ではなく「harness-rules.json の破損」として理由を示す。**修復まで編集と Bash が止まる点は、空の `match` ではこれまでと変わらない**。条件は `/harness:verify` の A-MATCH と同じ。`{"tool": "NotebookEdit"}` のようなツール丸ごとの禁止も受け付けなくなり、残っていると同じように全体が止まる。permission 層の `deny` に `"NotebookEdit"` と書き換える
+3. **CONFIRM ルールの雛形を編集系 4 ツールに拡大**: 雛形が `Edit|Write` だけで、NotebookEdit などが確認なしに通っていた
+4. **L1 の自己保護を `Edit(...)` 3 件に整理**: `Write(パス)` は照合されず、起動時に警告が出る。`Edit(パス)` が編集系ツールすべてに効くため、守られる範囲は変わらない
+5. **init の自己ブロックを回避**: 保護対象 3 ファイルは下書きに出し、配置は人間が 1 コマンドで行う
+
+3〜5 は新しく init するプロジェクトに効く。導入済みのプロジェクトは、必要なら人間が harness-rules.json と settings.json を直して render する。
+
+**文書だけのもの**: 更新手順(ターミナルでは `plugin update` も要る)、通常モードの ask 表示、権限モードの前提、構造ツリー、ロードマップ、init の移行案内、雛形に残っていた「L3 実装後の昇格候補」の表記、テストの説明。
+
+> **権限モードの前提が変わった**: 対話セッションは、設定がなければ auto モードで始まる(2.1.284 以降)。CONFIRM は auto では確認ダイアログ、bypassPermissions では deny+停止になる。`defaultMode: "bypassPermissions"` はプロジェクトの settings では無視される(2.1.257 以降)。
+
 ## インストール
 
 ```
@@ -78,7 +108,7 @@ harness-marketplace/
 0. **フック実在**: 再起動後、`/hooks` にプラグイン由来の 2 エントリがあること(無ければ再起動・再インストール)
 1. **L1 貫通**: bypassPermissions 中に `.claude/harness-rules.json` の Edit が deny されること
 2. **L2 NEVER**: `git push --force` が通常・bypass の両モードでブロックされ、理由が表示されること
-3. **L2 CONFIRM**: 対象パス編集が、auto/acceptEdits=割り込みダイアログ / bypass=deny+停止報告になること(通常モードでは標準確認と区別不能のため判定不可)
+3. **L2 CONFIRM**: 対象パス編集が、auto/acceptEdits=割り込みダイアログ / bypass=deny+停止報告になること(通常モードでは確認ダイアログに `[plugin:harness]` と理由文が出ること)
 4. **入力仕様**: bypass 中の CONFIRM が「自律実行中のため停止」の専用文言で deny されること(=モード検出が機能している実証)
 5. **失敗時挙動**: ファイル不在→警告のみで続行 / JSON 破損→deny(人間修復→回復まで一周確認)
 6. **性能**: 追加遅延が数百 ms 以内(実測: コンテナ 約22ms / WSL2 約28ms per call)
@@ -91,19 +121,28 @@ harness-marketplace/
 ## アップデートの流れ
 
 1. 修正 → `plugin.json` と `marketplace.json` の version を上げる(上げないと配信されない)
-2. push → 各環境で `/plugin marketplace update meta-harness`
-3. セッション再起動 → `/hooks` でフック実在確認(スモークテスト #0)
+2. push → 各環境で更新する。セッション内なら `/plugin marketplace update meta-harness`(導入済みプラグインも更新される)。ターミナルなら `claude plugin marketplace update meta-harness` のあとに `claude plugin update harness@meta-harness`(前者だけではプラグインは旧版のまま)
+3. `/reload-plugins` またはセッション再起動 → `/hooks` でフック実在確認(スモークテスト #0)
 
 **v0.2.0 で init 済みのプロジェクトへの適用:** `.claude/harness-rules.json` は人間編集のため、`protect-harness-files-bash` ルール(templates/harness-rules.json.template 参照)を**人間が手動で追記**し、rules.md の生成節を再生成する。または /harness:init を再実行して移行差分の提示を受ける。
 
 ## ロードマップ
 
-- **v0.1**: initializer スキル(完了)
-- **v0.2**: NEVER/CONFIRM ルール強制エンジン+Auto memory 運用(**実機スモークテスト合格 2026-06-12**)
-- **v0.2.1**: スモークテストの発見への対応 — Bash 書込 companion(固定+提案制)、ask モード依存性の文書化、フック実在確認ゲート
-- **v0.2.2**(現在): git-flow スキル(自律出荷・MERGE_MODE 分岐)+ init 統合、エンジンのテスト資産(pytest 33 + CI)。強制は harness-rules.json の 2 ルールに集約(エンジン無変更・追加フック不要)
-- **v0.3**: 運用サイクルのスキル化(/harness:plan, /harness:report)+ Stop フック終了ゲート(申し送り: ①ゲート条件は運用スキルの完了定義から導出 ②対話/自律でモード分岐 ③ループ防止と解除経路 ④checklist×git status 照合)
-- **v0.4**: /harness:update(逸脱ログを読んでテンプレート新版との差分を提案)
-- **v0.5**: レビュー・検証サブエージェント
-- L3(prompt/agent フック): advisory ルールと「regex に拾えない Bash 迂回」の昇格先として検討
-- 方針のみ: Agent teams(並列サブエージェントで限界が来たら再検討)
+**完了**
+
+- **v0.1**: initializer スキル
+- **v0.2 / v0.2.1**: NEVER/CONFIRM ルール強制エンジン、Auto memory 運用、Bash 書込 companion(実機スモークテスト合格 2026-06-12)
+- **v0.2.2**: git-flow スキル、エンジンの回帰テストと CI
+- **v0.3.0**: `/harness:verify`(check / render / template)
+- **v0.3.1**(現在): 古い記述と抜け漏れの整理
+
+**次: v0.4.0 — 認知ドリフト防止と人間レビュー支援の 3 本柱**(仕様は設計の壁打ちで確定する)
+
+1. 合意アンカー + コンパクション後の自動再注入
+2. 人間のレビュー負荷を下げる 3 段階の仕分け
+3. 設計書・README・版号の同期確認
+
+**方針**
+
+- 暴走防止層(harness-guard)は完成・保守モード。L3(PreToolUse での LLM 意味判定)と、Bash 正規表現の拡張は行わない
+- 旧計画の `/harness:update`、レビュー用サブエージェントなど v0.5 以降は、v0.4.0 の完了後に採否と順番を決める

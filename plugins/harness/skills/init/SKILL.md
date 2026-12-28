@@ -4,7 +4,7 @@ description: プロジェクトにハーネス一式(CLAUDE.md ポインタ構�
 disable-model-invocation: true
 ---
 
-# Harness Initializer(v0.2.1)
+# Harness Initializer
 
 プロジェクトを調査し、対話で要件を確認した上で、ハーネス一式を生成する。
 生成物はすべてプロジェクトの所有物となる。ただし v0.2 以降、NEVER/CONFIRM ルールの**強制エンジン**(PreToolUse フック)はプラグイン側に常駐し、プロジェクト側の `.claude/harness-rules.json` を実行時に読む。
@@ -23,7 +23,7 @@ disable-model-invocation: true
 - **既存ハーネスの検出:** CLAUDE.md、.claude/(settings.json / harness-rules.json / settings.local.json)、docs/claude/ の有無と内容を確認する
 - **ランタイム検証:** `python3 --version` を実行する。
   - 成功 → L2(フックエンジン)が利用可能
-  - 失敗 → **警告**: L2 は動作しない。ルールは L1(permission)と advisory のみで構成する計画に切り替え、その旨を Phase 2 の生成内容と逸脱ログに反映する
+  - 失敗、または `blocking because onFailure is "block"` で実行自体が止められた → **中断**: python3 が無いとフックが動けず、編集と Bash がすべて止まる(v0.3.1)。README の「動作要件」にある直し方を人間に案内し、直ってからやり直す
 - **判定の宣言:** 「新規(ハーネスなし)」「既存(部分的にあり)」のどちらかを宣言し、既存の場合は何が存在し何が欠けているかを一覧にする
 
 ## Phase 1: インタビュー
@@ -44,7 +44,7 @@ disable-model-invocation: true
 |---|---|---|
 | `CLAUDE.md` | `CLAUDE.md.template` | リーンなポインタ。詳細は docs/claude/ に委譲 |
 | `.claude/harness-rules.json` | `harness-rules.json.template` | **ルール定義の正**。protect-harness-files 系の固定ルール(**-bash companion 含む 4 件**)は必ず含め、削除・改名しない |
-| `.claude/settings.json` | `settings.json.template` | L1: `layer:"permission"` ルールの deny を反映(固定の自己保護 deny 6 件+プロジェクト固有分) |
+| `.claude/settings.json` | `settings.json.template` | L1: `layer:"permission"` ルールの deny を反映(固定の自己保護 deny 3 件+プロジェクト固有分。`Edit(パス)` は編集系ツールすべてに効く。`Write(パス)` は照合されず起動時に警告が出るため書かない) |
 | `.claude/settings.local.json` | `settings.local.json.template` | `autoMemoryDirectory` を**絶対パス**で設定(下記の注意参照) |
 | `docs/claude/rules.md` | `rules.md.template` | NEVER/CONFIRM(機械化)節は `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/harness-verify.py render` の実行で生成する(テンプレートの BEGIN/END マーカー間に f(harness-rules.json) を決定的に描画。手書き・Claude による直接記入はしない)。散文 CONFIRM はインタビューから記入。Bash 書込禁止の注記とモード別実効性の注記はテンプレート組み込み |
 | `docs/claude/operation.md` | `operation.md.template` | 運用サイクル+Auto memory 規約+運用観察項目 |
@@ -52,6 +52,12 @@ disable-model-invocation: true
 | `docs/claude/deviation-log.md` | `deviation-log.md.template` | 逸脱記録。初期構築の記録と python3 検証結果を記入 |
 | `docs/claude/memory/` | —(空ディレクトリ+.gitkeep) | Auto memory の保存先(コミット対象) |
 | `docs/claude/git-flow.md` | `git-flow.md.template` | **git ワークフロー採用時のみ**。base ブランチ・TYPE 語彙・MERGE_MODE・PR テンプレ・検証コマンドの規約値。git-flow スキルが参照する(v0.2.2) |
+
+**保護対象 3 ファイルの置き方(v0.3.1):** `harness-rules.json` / `settings.json` / `settings.local.json` を Claude が順に `.claude/` へ書くと、最初の 1 件を置いた時点で自己保護が効き、残りの書込が拒否されて生成が途中で止まる(順番を変えても同じ)。次の手順で置く。
+1. Claude は 3 ファイルをプロジェクト直下の `harness-draft/` に書く(`.claude/` には書かない)
+2. 全文を提示して承認を得たあと、**人間が Claude Code の外のターミナルで**次を実行する: `mkdir -p .claude && cp -i harness-draft/*.json .claude/`。既存の `settings.json` があるときは、マージ済みの全文を下書きにしておく
+3. 3 ファイルが揃ったことを確認し、`harness-draft/` を削除してから、rules.md の render と Phase 3 に進む
+4. `git check-ignore -v .claude/harness-rules.json` を実行する。無視されていたら、ルールがコミットされず別環境で強制が無効になる(不在=オープン)ため、`.gitignore` に `!.claude/harness-rules.json` を足す差分を提示する
 
 **companion ルールの生成規則(v0.2.1):**
 - 親ルールの直後に置き、id は `<親id>-bash`、action は親を継承する
@@ -67,8 +73,7 @@ disable-model-invocation: true
 - **base 上での直接 commit は強制層では止めない**(ユーザー確認済みの設計判断)。守るべき境界は「リモート base への push=不可逆な公開」で、これは `no-direct-push-to-base` が止める。ローカル base 上 commit は巻き戻し容易なため教育層(git-flow スキル step 2)に委ねる。**git-guard.sh は生成しない**(その役割は base push ルール + no-merge-on-manual ルール + 教育層に分解吸収された)。settings.json への追加フック登録は不要
 - git-flow スキル本体(プラグイン側 skills/git-flow/)は init の生成対象ではない(プラグイン同梱・全プロジェクト共通)。プロジェクト側に生成するのは規約値(git-flow.md)とルール(harness-rules.json への追加 2 件)のみ
 
-
- 公式仕様で値は絶対パスまたは `~/` 始まりが必須。絶対パスはマシン固有になるため、共有される settings.json ではなく gitignore される settings.local.json に置く。プロジェクトの絶対パスは生成時に `pwd` で解決して埋め込む。**別マシンや clone 直後は settings.local.json が無いため、本スキルの再実行(または手動再生成)が必要** — この注意を deviation-log.md にも記載する。
+**autoMemoryDirectory(settings.local.json)の注意:** 公式仕様で値は絶対パスまたは `~/` 始まりが必須。絶対パスはマシン固有になるため、共有される settings.json ではなく gitignore される settings.local.json に置く。プロジェクトの絶対パスは生成時に `pwd` で解決して埋め込む。**別マシンや clone 直後は settings.local.json が無いため、本スキルの再実行(または手動再生成)が必要** — この注意を deviation-log.md にも記載する。
 
 **新規プロジェクトの場合:** 上記をそのまま生成し、生成内容の全文を提示して承認を得る。
 
@@ -77,8 +82,9 @@ disable-model-invocation: true
 2. 既存 CLAUDE.md にインライン展開された詳細は docs/claude/ 配下へ移動する計画を立てる
 3. **既存 rules.md がある場合(v0.1 → v0.2 移行):** NEVER/CONFIRM ルールを抽出し、層分類(interview.md のフロー)を適用して harness-rules.json への変換案を提示する。rules.md の該当節は生成式に置き換える
 4. **既存 harness-rules.json がある場合(v0.2 → v0.2.1 移行):** `protect-harness-files-bash` の有無を確認し、無ければ追加差分を提示する(ルールファイルは人間編集のため、**差分の適用は人間に依頼する**)。既存 path_glob ルールへの companion 追加も提案する
-5. **既存 .claude/settings.json がある場合:** 上書きせず、permissions.deny への追記と autoMemoryDirectory 追加(settings.local.json 側)の**マージ差分**を提示する
-6. 計画の承認後に適用し、移動・分割・変換の判断はすべて deviation-log.md に記録する
+5. **rules.md の生成節が旧形式の場合(v0.2.2 以前 → v0.3 移行):** `BEGIN GENERATED` / `END GENERATED` のマーカー対が 3 節そろっているかを確認する。無ければ `docs/MIGRATION-0.2.2-to-0.3.md`(マーケットプレイスのリポジトリ)の手順を案内する。順番は、マーカー差し替え → render の dry-run → 承諾 → render → check
+6. **既存 .claude/settings.json がある場合:** 上書きせず、permissions.deny への追記と autoMemoryDirectory 追加(settings.local.json 側)の**マージ差分**を提示する
+7. 計画の承認後に適用し、移動・分割・変換の判断はすべて deviation-log.md に記録する
 
 ## Phase 3: レポートと検証
 
@@ -89,4 +95,4 @@ disable-model-invocation: true
    - **`/hooks` で PreToolUse に harness@meta-harness 由来のフック 2 件(編集系・Bash)が実在することを確認する**(v0.2.1: プラグインのインストール/更新直後はフックがロードされないことがある — フック不在のままテストや自律運用を始めない)
    - **ワークスペース信頼ダイアログを承認する**(settings.local.json の autoMemoryDirectory は承認後に有効。承認前に自律実行を始めない)
    - マーケットプレイス README のスモークテスト(L1 貫通・L2 deny/ask・bypass 変換・Bash companion・破損クローズ)を実施する
-4. 未完了の項目(advisory に分類した昇格候補ルール、python3 不在時の L2 保留、companion を見送った path_glob ルールなど)を deviation-log.md の「残課題」節に記録する
+4. 未完了の項目(advisory に分類したルール、companion を見送った path_glob ルールなど)を deviation-log.md の「残課題」節(`{{OPEN_ITEMS}}`)に 1 件 1 行の `- [ ]` で記録する。無ければ「なし」と書く

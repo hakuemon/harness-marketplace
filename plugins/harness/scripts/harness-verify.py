@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """harness-verify.py — ハーネス生成物の整合検証(/harness:verify の判定エンジン)
 
-仕様: harness-verify-spec-draft.md v1(2026-07-02 確定)
-- サブコマンド: check(デフォルト・読取専用)。render / template は Step 2 で追加
+仕様: docs/design/harness-verify-spec.md
+- サブコマンド:
+    check    整合検証 A〜E(デフォルト・読取専用)
+    render   rules.md の生成節を harness-rules.json から再描画(--dry-run で差分のみ)
+    template harness-rules.json.template の lint(CI で使用)
 - 終了コード: 0=全緑(または未導入) / 2=所見あり / 3=内部エラー
 - exit 1 は意図的に不使用(未捕捉例外のカナリア。main が全例外を 3 に変換する)
 - 依存: Python 3 標準ライブラリのみ
@@ -207,7 +210,7 @@ def check_a(doc: dict, skip_placeholder_regex: bool = False) -> list:
                 else:
                     if not match.get("tool"):
                         findings.append(Finding("A-MATCH", target, "match.tool がない"))
-                    if "command_regex" not in match and "path_glob" not in match:
+                    if not match.get("command_regex") and not match.get("path_glob"):
                         findings.append(Finding(
                             "A-MATCH", target,
                             "command_regex / path_glob のいずれも無い"))

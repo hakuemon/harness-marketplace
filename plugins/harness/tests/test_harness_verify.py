@@ -265,6 +265,12 @@ class TestCheckA:
         doc = make_rules([dict(R_HOOK_DENY, match={"command_regex": "x"})])
         assert "A-MATCH" in codes(hv.check_a(doc))
 
+    def test_a_match_empty_string_pattern(self):
+        """空文字の regex は全コマンドに該当するため、無いものとして扱う。"""
+        doc = make_rules([dict(R_HOOK_DENY,
+                               match={"tool": "Bash", "command_regex": ""})])
+        assert "A-MATCH" in codes(hv.check_a(doc))
+
     def test_a_regex(self):
         doc = make_rules([dict(R_HOOK_DENY,
                                match={"tool": "Bash", "command_regex": "([unclosed"})])
@@ -782,3 +788,56 @@ class TestTemplateMarkerSync:
             body, err = hv.extract_section(lines, name)
             assert err is None, f"{name}: {err}"
             assert body, f"{name}: 本文が空(未生成プレースホルダ行があるはず)"
+
+
+# ---------------------------------------------------------------------------
+# match の受理条件: verify(A-MATCH / A-FIELD)と guard(load_rules)の一致(v0.3.1)
+# ---------------------------------------------------------------------------
+
+class TestMatchParityWithGuard:
+    """verify が緑なら guard も受理し、verify が所見なら guard も破損とみなす。"""
+
+    GUARD = Path(__file__).parent.parent / "scripts" / "harness-guard.py"
+
+    @pytest.mark.parametrize("match", [
+        {"tool": "Bash", "command_regex": "x"},
+        {"tool": "Edit", "path_glob": "**/x"},
+        {"tool": "Edit", "path_glob": "**/x", "command_regex": ""},
+        {}, None, "Bash",
+        {"tool": "NotebookEdit"},
+        {"tool": ""},
+        {"tool": "Bash", "command_regex": ""},
+        {"tool": "Edit", "path_glob": ""},
+        {"command_regex": "x"},
+        {"path_glob": "**/x"},
+    ])
+    def test_same_verdict(self, tmp_path, match):
+        doc = make_rules([dict(R_HOOK_DENY, match=match)])
+        verify_ng = bool({"A-MATCH", "A-FIELD"} & set(codes(hv.check_a(doc))))
+        (tmp_path / ".claude").mkdir()
+        (tmp_path / ".claude" / "harness-rules.json").write_text(
+            json.dumps(doc), encoding="utf-8")
+        proc = subprocess.run(
+            [sys.executable, str(self.GUARD)], capture_output=True, text=True,
+            input=json.dumps({"tool_name": "Read", "tool_input": {}}),
+            env={"CLAUDE_PROJECT_DIR": str(tmp_path)})
+        assert proc.returncode == 0
+        assert ("破損" in proc.stdout) == verify_ng
+
+
+# ---------------------------------------------------------------------------
+# L1 自己保護のテンプレート(v0.3.1)
+# ---------------------------------------------------------------------------
+
+class TestTemplateL1:
+    TPL_DIR = Path(__file__).parent.parent / "skills" / "init" / "templates"
+
+    def test_no_unmatched_path_rules_and_in_sync(self):
+        """Claude Code は Write(パス) を照合しない。2 テンプレートの deny も一致する。"""
+        rules = json.loads((self.TPL_DIR / "harness-rules.json.template")
+                           .read_text(encoding="utf-8"))["rules"]
+        l1 = [d for r in rules if r["layer"] == "permission" for d in r["deny"]]
+        settings = json.loads((self.TPL_DIR / "settings.json.template")
+                              .read_text(encoding="utf-8"))
+        assert l1 == settings["permissions"]["deny"]
+        assert l1 and all(d.startswith("Edit(") for d in l1)

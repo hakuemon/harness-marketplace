@@ -338,6 +338,91 @@ class TestFailureModes:
         assert dec is None
 
 
+# ---- 不備のある match は設定破損として止める(レビュー指摘6、v0.3.1) ------
+# 条件は harness-verify.py の A-MATCH と同一。両者の一致は
+# test_harness_verify.py の TestMatchParityWithGuard が検証する。
+
+class TestInvalidMatchCloses:
+    @pytest.mark.parametrize("match", [
+        {},                                      # 全ツール全操作に該当していた
+        None,
+        "Bash",
+        {"tool": "NotebookEdit"},                # ツール丸ごと(L1 の deny で書く)
+        {"tool": "Bash", "command_regx": "x"},   # キー名の誤記
+        {"tool": "Bash", "command_regex": ""},   # 空文字は全コマンドに該当する
+        {"command_regex": "x"},
+    ])
+    def test_reported_as_broken_config(self, tmp_path, match):
+        claude = tmp_path / ".claude"
+        claude.mkdir()
+        (claude / "harness-rules.json").write_text(json.dumps(
+            {"version": 1, "rules": [
+                {"id": "bad-rule", "action": "deny", "layer": "hook",
+                 "match": match}]}), encoding="utf-8")
+        code, dec, reason = run_guard(
+            {"tool_name": "Bash", "tool_input": {"command": "ls"}},
+            tmp_path)
+        assert (code, dec) == (0, "deny")
+        assert "破損" in reason and "bad-rule" in reason
+        assert "NEVER ルール違反" not in reason
+
+    def test_empty_regex_does_not_mask_path_glob(self, tmp_path):
+        # 空の command_regex が在っても path_glob の照合は働く
+        claude = tmp_path / ".claude"
+        claude.mkdir()
+        (claude / "harness-rules.json").write_text(json.dumps(
+            {"version": 1, "rules": [
+                {"id": "r", "action": "deny", "layer": "hook",
+                 "match": {"tool": "Edit", "command_regex": "",
+                           "path_glob": "**/x.txt"}}]}), encoding="utf-8")
+        _, dec, _ = run_guard(
+            {"tool_name": "Edit", "tool_input": {"file_path": "x.txt"}},
+            tmp_path)
+        assert dec == "deny"
+
+
+# ---- 出荷テンプレートの CONFIRM ルール(v0.3.1) -------------------------
+
+class TestShippedConfirmTemplate:
+    TPL = os.path.join(os.path.dirname(__file__), os.pardir, "skills",
+                       "init", "templates", "harness-rules.json.template")
+
+    @pytest.mark.parametrize("tool,key", [
+        ("Edit", "file_path"), ("Write", "file_path"),
+        ("MultiEdit", "file_path"), ("NotebookEdit", "notebook_path"),
+    ])
+    def test_all_edit_tools_ask(self, tmp_path, tool, key):
+        with open(self.TPL, encoding="utf-8") as f:
+            text = f.read()
+        for name, value in {"{{CONFIRM_RULE_ID}}": "confirm-x",
+                            "{{PATH_GLOB}}": "**/protected/**",
+                            "{{PATH_FRAGMENT_REGEX}}": "protected/",
+                            "{{COMMAND_REGEX}}": "never-matches"}.items():
+            text = text.replace(name, value)
+        claude = tmp_path / ".claude"
+        claude.mkdir()
+        (claude / "harness-rules.json").write_text(text, encoding="utf-8")
+        _, dec, reason = run_guard(
+            {"tool_name": tool, "tool_input": {key: "protected/a.ipynb"}},
+            tmp_path)
+        assert dec == "ask", f"{tool}: {dec}"
+        assert "confirm-x" in reason
+
+
+# ---- フックが動けないときは操作を止める(v0.3.1) -------------------------
+# 実際に止まるかは Claude Code 側の挙動(2.1.295 以降)。ここでは設定漏れだけを防ぐ。
+
+class TestHooksFailClosed:
+    def test_every_hook_blocks_on_failure(self):
+        path = os.path.join(os.path.dirname(__file__), os.pardir,
+                            "hooks", "hooks.json")
+        with open(path, encoding="utf-8") as f:
+            entries = json.load(f)["hooks"]["PreToolUse"]
+        hooks = [h for e in entries for h in e["hooks"]]
+        assert len(hooks) == 2
+        assert all(h.get("onFailure") == "block" for h in hooks)
+
+
 # ---- cwd フォールバック(env 不在時) -----------------------------------
 
 class TestCwdFallback:
