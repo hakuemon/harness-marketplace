@@ -117,7 +117,7 @@ git-flow.md の「ドリフトの検出と修復」節の手順を**人間に案
 |---|---|
 | base へ直接コミットしない(step 2) | 強制層では止めない(教育層に委ねる)。守る境界はリモートへの公開=下記 push |
 | base へ直接 push しない(step 4 は作業ブランチへ) | harness-rules.json: `no-direct-push-to-base`(`push ... <base>` を deny) |
-| force push しない | harness-rules.json: no-force-push(L2) |
+| force push しない(作業ブランチも含む。必要なら人間に頼む) | harness-rules.json: `no-force-push`(`--force` / `--force-with-lease` / `-f` / `+<refspec>` を deny。v0.3.2 より前に init したプロジェクトには無いことがある) |
 | MERGE_MODE=manual で止まる(step 7) | harness-rules.json: `no-merge-on-manual`(manual 時のみ含まれ `gh pr merge` を deny。auto は本ルール無し) |
 
 教育層(本スキル)が普段守らせ、強制層がすり抜けを止める二段構え。

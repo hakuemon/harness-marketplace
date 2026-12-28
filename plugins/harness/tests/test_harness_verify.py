@@ -9,6 +9,7 @@
 
 import copy
 import json
+import os
 import re
 import subprocess
 import sys
@@ -841,3 +842,95 @@ class TestTemplateL1:
                               .read_text(encoding="utf-8"))
         assert l1 == settings["permissions"]["deny"]
         assert l1 and all(d.startswith("Edit(") for d in l1)
+
+
+# ---------------------------------------------------------------------------
+# git-flow の強制層とテンプレートの同期(v0.3.2)
+# ---------------------------------------------------------------------------
+
+class TestGitFlowRulesSync:
+    SKILLS = Path(__file__).parent.parent / "skills"
+
+    def _template_ids(self):
+        doc = json.loads((self.SKILLS / "init" / "templates" / "harness-rules.json.template")
+                         .read_text(encoding="utf-8"))
+        return [r["id"] for r in doc["rules"]]
+
+    def test_rules_named_in_skill_are_shipped(self):
+        """git-flow スキルの「強制層との対応」表にある id は、すべて雛形に在る。"""
+        text = (self.SKILLS / "git-flow" / "SKILL.md").read_text(encoding="utf-8")
+        table = [ln for ln in text.splitlines()
+                 if ln.startswith("|") and "harness-rules.json: " in ln]
+        named = {re.search(r"harness-rules\.json: `?([a-z0-9-]+)", ln).group(1)
+                 for ln in table}
+        assert len(named) == 3
+        assert named <= set(self._template_ids())
+
+    def test_init_docs_name_every_git_rule(self):
+        for path in ("init/SKILL.md", "init/templates/interview.md"):
+            text = (self.SKILLS / path).read_text(encoding="utf-8")
+            for rid in ("no-direct-push-to-base", "no-force-push", "no-merge-on-manual"):
+                assert rid in text, f"{path}: {rid}"
+
+    def test_force_push_rule_alone_is_not_git_flow_adoption(self, tmp_path):
+        """git-flow 未採用で no-force-push だけを持つプロジェクトは緑のまま。"""
+        rule = dict(R_HOOK_DENY, id="no-force-push")
+        root = write_project(tmp_path, make_rules([R_L1, rule]), gitflow=None)
+        assert run_cli(root).returncode == 0
+
+
+# ---------------------------------------------------------------------------
+# init の配置コマンド(v0.3.2)— SKILL.md のコードブロックをそのまま実行する
+# ---------------------------------------------------------------------------
+
+class TestInitPlacementCommand:
+    SKILL = Path(__file__).parent.parent / "skills" / "init" / "SKILL.md"
+    NAMES = ("harness-rules.json", "settings.json", "settings.local.json")
+
+    def _run(self, tmp_path, existing=(), missing=(), prelude=""):
+        blocks = [b for b in re.findall(r"```bash\n(.*?)```",
+                                        self.SKILL.read_text(encoding="utf-8"), re.S)
+                  if "harness-draft" in b]
+        assert len(blocks) == 1
+        root, home = tmp_path / "my project", tmp_path / "home"
+        (root / "harness-draft").mkdir(parents=True)
+        home.mkdir()
+        for n in self.NAMES:
+            if n not in missing:
+                (root / "harness-draft" / n).write_text(f"new {n}", encoding="utf-8")
+        for n in existing:
+            (root / ".claude").mkdir(exist_ok=True)
+            (root / ".claude" / n).write_text(f"old {n}", encoding="utf-8")
+        proc = subprocess.run(["bash", "-c", prelude + blocks[0]], cwd=root,
+                              env={**os.environ, "HOME": str(home)},
+                              capture_output=True, text=True)
+        backups = {p.name: p.read_text(encoding="utf-8")
+                   for p in home.glob("harness-backup.*/*")}
+        return proc, root, backups
+
+    def test_new_project(self, tmp_path):
+        proc, root, backups = self._run(tmp_path)
+        assert proc.returncode == 0 and "3 件とも下書きと一致" in proc.stdout
+        assert backups == {}
+        for n in self.NAMES:
+            assert (root / ".claude" / n).read_text(encoding="utf-8") == f"new {n}"
+
+    def test_existing_files_are_backed_up_outside_the_repo(self, tmp_path):
+        existing = ("settings.json", "settings.local.json")
+        proc, root, backups = self._run(tmp_path, existing)
+        assert proc.returncode == 0
+        assert backups == {n: f"old {n}" for n in existing}
+        assert sorted(p.name for p in (root / ".claude").iterdir()) == sorted(self.NAMES)
+
+    def test_missing_draft_does_not_report_success(self, tmp_path):
+        proc, root, _ = self._run(tmp_path, ("settings.local.json",),
+                                  missing=("settings.local.json",))
+        assert proc.returncode != 0 and "一致" not in proc.stdout
+        assert (root / ".claude" / "settings.local.json").read_text(
+            encoding="utf-8") == "old settings.local.json"
+
+    def test_skipped_copy_is_caught_by_cmp(self, tmp_path):
+        """cp が上書きせずに成功で終わっても(cp -i で n と答えた場合など)、cmp が止める。"""
+        prelude = 'cp() { case "$1" in -p) command cp "$@";; *) :;; esac; }\n'
+        proc, _, _ = self._run(tmp_path, self.NAMES, prelude=prelude)
+        assert proc.returncode != 0 and "一致" not in proc.stdout

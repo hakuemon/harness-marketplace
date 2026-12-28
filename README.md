@@ -23,7 +23,7 @@
 harness-marketplace/
 ├── .claude-plugin/marketplace.json    # 配布カタログ
 └── plugins/harness/                   # プラグイン本体(共通・不変層)
-    ├── .claude-plugin/plugin.json     # version 0.3.1
+    ├── .claude-plugin/plugin.json     # version 0.3.2
     ├── hooks/hooks.json               # PreToolUse: 編集系 + Bash で harness-guard を起動
     ├── scripts/                       # Python3 標準ライブラリのみ
     │   ├── harness-guard.py           # ルール強制エンジン
@@ -92,6 +92,18 @@ harness-marketplace/
 
 > **権限モードの前提が変わった**: 対話セッションは、設定がなければ auto モードで始まる(2.1.284 以降)。CONFIRM は auto では確認ダイアログ、bypassPermissions では deny+停止になる。`defaultMode: "bypassPermissions"` はプロジェクトの settings では無視される(2.1.257 以降)。
 
+## v0.3.2 の変更点
+
+新機能なし。Dashboard への導入で見つかった 3 件の修正。エンジン(harness-guard.py)と検証(harness-verify.py)の動きは変わらない。
+
+1. **`no-direct-push-to-base` の見逃しと誤発動を修正**: `git push origin main; echo ok`(`&&` `|` `)` の直前も)・`git -C <パス> push origin main`・`git push origin "main"`・`+main` を止める。作業ブランチの push の次の行に `git switch main` があっても止めない
+2. **`no-force-push` を雛形に追加**: git-flow スキルは「L2 で禁止」と説明していたが、雛形に無かった。git-flow 採用時に生成し、作業ブランチへの force push と `--force-with-lease` も止める
+3. **init の手順に、既存の設定ファイルの統合・控え・確認を追加**: 既存の `settings.json` / `settings.local.json` は足すだけの統合にし、配置のコマンドがリポジトリの外へ控えを取って `cmp` で一致を確かめる
+
+**拾えないもの**: base 上での引数なしの `git push`、`git push origin HEAD`、`--all` / `--mirror`、変数、`bash -c "…"` の中の push。コミットメッセージなどの文中に `git push origin main` と書くと、止まることがある。
+
+**導入済みのプロジェクト**: 1 と 2 は新しく init するプロジェクトに効く。`.claude/harness-rules.json` はプロジェクトの所有物なので、プラグインを更新しても変わらず、更新後の作業は必須ではない。取り込むなら、人間が雛形の該当ルールを写し(`{{BASE_BRANCH}}` は base 名に置き換える)、`harness-verify.py render` と `check` を実行する。
+
 ## インストール
 
 ```
@@ -134,7 +146,8 @@ harness-marketplace/
 - **v0.2 / v0.2.1**: NEVER/CONFIRM ルール強制エンジン、Auto memory 運用、Bash 書込 companion(実機スモークテスト合格 2026-06-12)
 - **v0.2.2**: git-flow スキル、エンジンの回帰テストと CI
 - **v0.3.0**: `/harness:verify`(check / render / template)
-- **v0.3.1**(現在): 古い記述と抜け漏れの整理
+- **v0.3.1**: 古い記述と抜け漏れの整理
+- **v0.3.2**(現在): push を止めるルールと init の手順の修正
 
 **次: v0.4.0 — 認知ドリフト防止と人間レビュー支援の 3 本柱**(仕様は設計の壁打ちで確定する)
 

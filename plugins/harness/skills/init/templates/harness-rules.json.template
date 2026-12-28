@@ -47,16 +47,28 @@
       "reason": "編集ツールの deny を Bash(リダイレクト・sed -i・tee・cp/mv 等)で迂回する経路を塞ぐ。誠実なエージェントでもツール失敗時のフォールバックとして自然に踏む経路(v0.2 スモークテストで実証)。改変・修復は人間のみが行う。なお読み出し(cat/grep)と git checkout による修復は発火しない"
     },
     {
-      "_comment": "↓ git-flow 採用時のみ含める(v0.2.2)。base への直接 push を禁止。{{BASE_BRANCH}} は init が実際の base 名(main 等)に置換する。机上14ケース+現行エンジン E2E 検証済み: `git push origin <base>`・`HEAD:<base>` を deny、作業ブランチ push・`feature/<base>-menu` 等の別名では誤発動しない。守るべき境界は『リモート base への push=公開』。ローカル base 上での commit は強制層では止めず教育層(git-flow スキル step 2)に委ねる(commit はローカルで巻き戻し容易、不可逆な公開は本ルールが止める)",
+      "_comment": "↓ git-flow 採用時のみ含める(v0.2.2)。base への直接 push を禁止。{{BASE_BRANCH}} は init が実際の base 名(main 等)に置換する。v0.3.2 で `;` `&&` `|` の直前・`git -C <パス>`・引用符つき・`+<base>` の見逃しと、次の行の `git switch <base>` への誤発動を修正(ケースは tests/ の TestShippedGitRules)。拾えないもの: base 上での引数なし `git push`・`git push origin HEAD`・`--all`/`--mirror`・変数・`bash -c \"…\"`。守るべき境界は『リモート base への push=公開』。ローカル base 上での commit は強制層では止めず教育層(git-flow スキル step 2)に委ねる(commit はローカルで巻き戻し容易、不可逆な公開は本ルールが止める)",
       "id": "no-direct-push-to-base",
       "description": "base ブランチへの直接 push を禁止(作業ブランチ + PR を強制)",
       "action": "deny",
       "layer": "hook",
       "match": {
         "tool": "Bash",
-        "command_regex": "git\\s+push\\b[^|;&]*[\\s/:]{{BASE_BRANCH}}(\\s|$)"
+        "command_regex": "\\bgit\\s+(?:-[cC]\\s+(?:\\\\.|\"[^\"]*\"|'[^']*'|[^\\s\"'\\\\])+\\s+|-(?![cC]\\s)[\\w-]+(?:=(?:\\\\.|\"[^\"]*\"|'[^']*'|[^\\s\"'\\\\])+)?\\s+)*push\\b(?:\\\\\\n|[^|;&\\n])*(?<=\\s)([\"']?)(?:[^\\s\"'|;&]*[/:+])?{{BASE_BRANCH}}\\1(?=[\\s;&|)<>]|$)"
       },
       "reason": "base への直接 push は禁止。作業ブランチを push し gh pr create で PR を作成すること。教育層は git-flow スキルが担い、本ルールはバックストップ"
+    },
+    {
+      "_comment": "↓ git-flow 採用時のみ含める(v0.3.2)。作業ブランチも含めて force push を禁止。`--force`・`--force-with-lease`・`-f`(`-uf` 等の束ねた形も)・`+<refspec>` を deny。git-flow 未採用でも force push を NEVER にしたいプロジェクトはこの形を使ってよい",
+      "id": "no-force-push",
+      "description": "force push を禁止(--force-with-lease と +<refspec> を含む)",
+      "action": "deny",
+      "layer": "hook",
+      "match": {
+        "tool": "Bash",
+        "command_regex": "\\bgit\\s+(?:-[cC]\\s+(?:\\\\.|\"[^\"]*\"|'[^']*'|[^\\s\"'\\\\])+\\s+|-(?![cC]\\s)[\\w-]+(?:=(?:\\\\.|\"[^\"]*\"|'[^']*'|[^\\s\"'\\\\])+)?\\s+)*push\\b(?:\\\\\\n|[^|;&\\n])*(?<=\\s)(?:--force(?:-with-lease(?:=\\S+)?|-if-includes)?|-[a-zA-Z]*f[a-zA-Z]*|([\"']?)\\+[^\\s\"'%][^\\s\"']*\\1)(?=[\\s;&|)<>]|$)"
+      },
+      "reason": "force push はリモートの履歴を書き換え、元に戻しにくい。修正は新しいコミットとして push すること。どうしても必要な場合は人間が実行する"
     },
     {
       "_comment": "↓ git-flow 採用かつ MERGE_MODE=manual のとき含める(v0.2.2)。gh pr merge を deny し、マージを人間に委ねる(PR がレビューゲート)。**安全側デフォルト: init は manual=本ルール在りで生成する。** auto に移行する人間が本ルールを明示的に削除する(安全装置を外すには意図的な操作が要る=権限分立と整合)。MERGE_MODE は git-flow.md の値と本ルールの有無を一致させること(エンジンは『ルールが在るか』だけを見る=フェーズ依存判定をルールの有無で表現。エンジン無変更)",

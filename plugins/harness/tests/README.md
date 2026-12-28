@@ -1,9 +1,9 @@
 # テスト資産(guard / verify)
 
-| ファイル | 対象 | 件数(v0.3.1) | 目的 |
+| ファイル | 対象 | 件数(v0.3.2) | 目的 |
 |---|---|---|---|
-| `test_harness_guard.py` | `scripts/harness-guard.py` | 46 | ルール強制の判定と失敗時挙動(設計レビュー指摘1) |
-| `test_harness_verify.py` | `scripts/harness-verify.py` と出荷テンプレート | 97 | 整合検証・描画・lint(設計レビュー指摘2) |
+| `test_harness_guard.py` | `scripts/harness-guard.py` | 109 | ルール強制の判定と失敗時挙動(設計レビュー指摘1) |
+| `test_harness_verify.py` | `scripts/harness-verify.py`・出荷テンプレート・init の配置コマンド | 104 | 整合検証・描画・lint(設計レビュー指摘2) |
 
 件数は parametrize の展開後。増減したらこの表も更新する。
 
@@ -13,7 +13,7 @@
 cd plugins/harness
 python3 -m pytest tests/ -v
 python3 scripts/harness-verify.py template \
-  skills/init/templates/harness-rules.json.template --expect-rules 10
+  skills/init/templates/harness-rules.json.template --expect-rules 11
 ```
 
 2 行目はテンプレートの lint。どちらも CI(`.github/workflows/harness-tests.yml`)で実行される。
@@ -46,6 +46,7 @@ PreToolUse フックの実呼び出しを再現し、**終了経路の不変条�
 | 不備のある match | 空・欠落・誤記・ツール丸ごとを設定破損として停止 | レビュー指摘6(v0.3.1) |
 | hooks.json | 2 件とも `onFailure: "block"` を持つ | v0.3.1 |
 | 出荷テンプレートの CONFIRM | 編集系 4 ツールすべてで ask | v0.3.1 |
+| 出荷テンプレートの push 系ルール | `no-direct-push-to-base` / `no-force-push` の真陽性・偽陽性と、既知の見逃し・誤発動の現状固定 | v0.3.2 |
 | cwd フォールバック | env 不在時に event.cwd から解決 | rev.2.1 動作フロー4 |
 
 ## カバレッジ: verify
@@ -58,6 +59,8 @@ PreToolUse フックの実呼び出しを再現し、**終了経路の不変条�
 | CLI | サブコマンドと終了コードの規約 |
 | テンプレートとの同期 | マーカー文字列、L1 の deny(harness-rules と settings の一致) |
 | guard との一致 | match の受理条件が verify と guard で同じであること(v0.3.1) |
+| git-flow との同期 | git-flow スキルと init が挙げる git 系ルールが、テンプレートに在ること(v0.3.2) |
+| init の配置コマンド | SKILL.md のコードブロックをそのまま実行し、控え・一致確認・途中停止を検証(v0.3.2) |
 
 ## 既知の偽陽性テストの扱い
 

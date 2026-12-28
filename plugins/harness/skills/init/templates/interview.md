@@ -67,8 +67,9 @@ git で管理され、ブランチ+PR ベースの開発を行うプロジェク
 ### git-flow 採用時に生成・追加されるもの(ユーザーに説明する)
 
 - `docs/claude/git-flow.md`(規約値の正。上記回答を反映。MERGE_MODE は既定 manual)
-- `.claude/harness-rules.json` に 2 ルール追加(机上テストを提示して承認を得る):
+- `.claude/harness-rules.json` に 3 ルール追加(机上テストを提示して承認を得る):
   - `no-direct-push-to-base`: base への直接 push を deny(リモート base=公開を守る)
+  - `no-force-push`: force push を deny(作業ブランチも含む。`--force-with-lease` も止まる。NEVER 候補に「force push 禁止」が挙がっていれば、このルールで足りるので重ねて作らない)
   - `no-merge-on-manual`: MERGE_MODE=manual のとき `gh pr merge` を deny(既定で含める。auto 移行時に人間が削除)
 - **base 上での直接 commit は強制層では止めない**(設計判断): 守るべき境界はリモート base への push であり、それは上記ルールが止める。ローカル commit は巻き戻し容易なため教育層(git-flow スキル)に委ねる。**git-guard.sh は生成せず、settings.json への追加フック登録も不要**
 

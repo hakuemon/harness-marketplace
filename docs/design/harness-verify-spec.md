@@ -100,6 +100,8 @@ B の不一致には unified diff を添付する。
 | ファイル無し | 0(no-direct-push-to-base も無し) | N/A(git-flow 未採用) |
 | ファイル無し | 1+(git 系ルールあり) | D-ADOPT(採用状態の不整合) |
 
+補足(v0.3.2): 「git 系ルール」は `no-direct-push-to-base` と `no-merge-on-manual` の 2 つ。`no-force-push` は git-flow 未採用でも単独で使えるため、採用の目印に数えない。
+
 ### E: 運用ゲート(機械化可能分)
 
 | コード | 判定 |
@@ -149,7 +151,7 @@ B の不一致には unified diff を添付する。
 ## 7. template lint モード(marketplace CI 用)
 
 - 対象: `harness-rules.json.template`。プレースホルダ `{{...}}` は許容(id の一意性判定はプレースホルダ文字列込みで実施 — `{{CONFIRM_RULE_ID}}` と `{{CONFIRM_RULE_ID}}-bash` は別 id)
-- 実施: A-DUP / A-FIELD / A-ENUM / A-ORPHAN(A-REGEX はプレースホルダ含む regex をスキップ)+ `--expect-rules N` でルール数照合(CI は 10 を渡す)
+- 実施: A-DUP / A-FIELD / A-ENUM / A-ORPHAN(A-REGEX はプレースホルダ含む regex をスキップ)+ `--expect-rules N` でルール数照合(CI は 11 を渡す。v0.3.2 で no-force-push を追加)
 - 既存 GitHub Actions に1ステップ追加。**今回の重複(PR #8 で解消)はこのモードが PR #6 時点で CI 赤にして止めていた**
 
 ## 8. 波及するファイル(実装時の変更一覧)

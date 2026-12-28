@@ -97,6 +97,9 @@ git\s+push\b[^|;&]*[\s/:]{{BASE_BRANCH}}(\s|$)
 - 偽陽性なし(素通り): `git push origin feature/main-menu`(base を含む別名)/ `git push -u origin feat/x`(作業ブランチ)/ `git push origin mainline`(前方一致の別名)
 - 机上14ケース + 現行エンジン E2E(deny/素通り)で検証済み。`{{BASE_BRANCH}}` は init が実際の base 名に置換する
 
+> **v0.3.2 で差し替え済み。** 上の regex は `git push origin main; echo ok`・`git -C <パス> push origin main`・`git push origin "main"` を見逃し、作業ブランチの push の次の行に `git switch main` があると誤って止める。現行の regex は `harness-rules.json.template`、検証ケースは `tests/test_harness_guard.py` の `TestShippedGitRules` を正とする。
+> 同時に `no-force-push` もテンプレートへ追加した(追補3 の強制層は 3 ルールになる)。
+
 ## 改訂履歴(本体の改訂履歴に追記する行)
 
 - rev.2.3(2026-06-13): 設計の客観レビューと v0.2.2 を反映。**権限分立を不変条件として明文化**(起草/承認・適用/被執行の三分)。**エンジンのテスト資産**(pytest 33+CI、ミューテーション検証)を追加。**git-flow スキル**(教育・強制・規約の三層、Skill 形態、checklist 起点の自動発動、PR まで自律/MERGE_MODE 分岐、安全側デフォルト manual)を新規セクション化。git-guard.sh を分解吸収で廃止し settings.json 改変ゼロに着地(指摘3 と切り離し)。MERGE_MODE ドリフト検出(自動修正せず人間に案内=権限分立)。no-direct-push-to-base の regex を机上+E2E 検証つきで例示追加
