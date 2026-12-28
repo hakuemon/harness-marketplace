@@ -1,5 +1,5 @@
 {
-  "_doc": "ルール定義の正(source of truth)。rules.md の NEVER/CONFIRM(機械化)節はここから生成される。action: deny(NEVER)|ask(CONFIRM) × layer: permission(L1 静的)|hook(L2 動的)|advisory(強制なし)。hook ルールの match: command_regex(Bash)/ path_glob(編集系、絶対・相対両形に照合)。protect-harness-files 系(-bash companion 含む)は削除・改名禁止。",
+  "_doc": "ルール定義の正(source of truth)。rules.md の NEVER/CONFIRM(機械化)節はここから生成される。action: deny(NEVER)|ask(CONFIRM) × layer: permission(L1 静的)|hook(L2 動的)|advisory(強制なし)。hook ルールの match は tool と、command_regex(Bash)か path_glob(編集系、絶対・相対両形に照合)が必須。ツール丸ごとの禁止は permission 層の deny にツール名だけを書く。protect-harness-files 系(-bash companion 含む)は削除・改名禁止。",
   "version": 1,
   "rules": [
     {
@@ -9,11 +9,8 @@
       "layer": "permission",
       "deny": [
         "Edit(.claude/harness-rules.json)",
-        "Write(.claude/harness-rules.json)",
         "Edit(.claude/settings.json)",
-        "Write(.claude/settings.json)",
-        "Edit(.claude/settings.local.json)",
-        "Write(.claude/settings.local.json)"
+        "Edit(.claude/settings.local.json)"
       ]
     },
     {
@@ -86,7 +83,7 @@
       "description": "{{CONFIRM_RULE_DESCRIPTION}}",
       "action": "ask",
       "layer": "hook",
-      "match": { "tool": "Edit|Write", "path_glob": "{{PATH_GLOB}}" },
+      "match": { "tool": "Edit|Write|MultiEdit|NotebookEdit", "path_glob": "{{PATH_GLOB}}" },
       "reason": "{{CONFIRM_RULE_REASON}}"
     },
     {
@@ -103,7 +100,7 @@
       "description": "{{ADVISORY_RULE_DESCRIPTION}}",
       "action": "deny",
       "layer": "advisory",
-      "note": "機械判定不能(ファイル内領域・意味的条件)。L3 実装後の昇格候補"
+      "note": "機械判定不能(ファイル内領域・意味的条件)。プロンプトで遵守する"
     }
   ]
 }

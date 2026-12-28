@@ -62,11 +62,11 @@ B の不一致には unified diff を添付する。
 | A-DUP | 同一 id のルールが2件以上(※ v0.2.2 で実例発生・PR #8 で解消) |
 | A-FIELD | 必須フィールド欠落(id / action / layer、permission 層は deny 配列、hook 層は match) |
 | A-ENUM | layer ∉ {permission, hook, advisory} または action ∉ {deny, ask} |
-| A-MATCH | hook 層の match が空、または tool 欠落、または command_regex / path_glob のいずれも無い(match:{} は全 deny DoS になる — レビュー指摘6) |
+| A-MATCH | hook 層の match が空、または tool 欠落、または command_regex / path_glob のいずれも無い・空文字(match:{} は全 deny DoS になる — レビュー指摘6) |
 | A-REGEX | command_regex が re.compile 不能 |
 | A-ORPHAN | 排他3分割のどの節にも属さないルール(幽霊ルール: 強制も表示もされない) |
 
-補足: エンジン(load_rules)は寛容なまま(フェイルセーフ哲学)。厳密検証は verify の責務、という層分担。エンジン側の強化(指摘6本体)は別スコープ。
+補足: A-MATCH と同じ条件を、v0.3.1 でエンジン(load_rules)にも入れた(指摘6本体)。不備のある match は「設定破損」としてクローズする。それ以外の項目は従来どおり、エンジンは寛容、厳密検証は verify の責務とする。
 
 ### B: rules.md ドリフト(本丸)
 

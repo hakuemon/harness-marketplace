@@ -113,7 +113,7 @@ def rule_matches(rule: dict, tool_name: str, tool_input: dict,
     if not _tool_in_filter(tool_name, str(match.get("tool", ""))):
         return False
 
-    if "command_regex" in match:
+    if match.get("command_regex"):
         command = str(tool_input.get("command") or "")
         if not command:
             return False
@@ -123,7 +123,7 @@ def rule_matches(rule: dict, tool_name: str, tool_input: dict,
             raise ValueError(
                 f"rule '{rule.get('id')}': command_regex が不正 ({exc})")
 
-    if "path_glob" in match:
+    if match.get("path_glob"):
         file_path = str(tool_input.get("file_path")
                         or tool_input.get("notebook_path") or "")
         if not file_path:
@@ -132,8 +132,8 @@ def rule_matches(rule: dict, tool_name: str, tool_input: dict,
         return any(fnmatch(c, pattern)
                    for c in _path_candidates(file_path, project_dir))
 
-    # tool 指定のみのルール(そのツール自体を対象とする)
-    return True
+    # load_rules が弾くため通常は到達しない。到達したら該当扱いにせずクローズへ
+    raise ValueError(f"rule '{rule.get('id')}': 照合条件がない")
 
 
 def detect_bypass(event: dict) -> bool:
@@ -167,6 +167,16 @@ def load_rules(rules_path: str) -> list:
         if layer == "hook":
             if not rule.get("id"):
                 raise ValueError(f"rules[{i}]: hook ルールに id がない")
+            # 条件は harness-verify.py の A-MATCH と同一に保つ。欠けた match を
+            # 「全操作に該当」と解釈せず、設定不備として理由つきで止める。
+            # ツール丸ごとの禁止は permission 層の deny(例: "NotebookEdit")で書く
+            match = rule.get("match")
+            if (not isinstance(match, dict) or not match.get("tool")
+                    or not (match.get("command_regex")
+                            or match.get("path_glob"))):
+                raise ValueError(
+                    f"rules[{i}] '{rule['id']}': match には tool と、"
+                    "command_regex か path_glob のどちらかが必要")
             hook_rules.append(rule)
     return hook_rules
 

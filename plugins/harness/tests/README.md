@@ -1,26 +1,36 @@
-# harness-guard.py テスト資産
+# テスト資産(guard / verify)
 
-設計レビュー(2026-06-13、指摘1)への対応。harness-guard.py はセキュリティ判定を
-担うのにコミット済みテストがゼロだった。本ディレクトリは、これまでセッション内で
-都度行っていた机上テスト/実機テストを **versioned な回帰資産**として固定する。
+| ファイル | 対象 | 件数(v0.3.1) | 目的 |
+|---|---|---|---|
+| `test_harness_guard.py` | `scripts/harness-guard.py` | 46 | ルール強制の判定と失敗時挙動(設計レビュー指摘1) |
+| `test_harness_verify.py` | `scripts/harness-verify.py` と出荷テンプレート | 97 | 整合検証・描画・lint(設計レビュー指摘2) |
+
+件数は parametrize の展開後。増減したらこの表も更新する。
 
 ## 実行
 
 ```bash
 cd plugins/harness
 python3 -m pytest tests/ -v
+python3 scripts/harness-verify.py template \
+  skills/init/templates/harness-rules.json.template --expect-rules 10
 ```
 
-依存は pytest のみ(エンジン本体は標準ライブラリのみ・pip 依存ゼロを維持)。
+2 行目はテンプレートの lint。どちらも CI(`.github/workflows/harness-tests.yml`)で実行される。
+
+依存は pytest のみ(スクリプト本体は標準ライブラリのみ・pip 依存ゼロを維持)。
 
 ## 検証方針
 
-エンジンは `sys.exit` を多用しフックとして起動されるため、import せず
+**guard:** エンジンは `sys.exit` を多用しフックとして起動されるため、import せず
 **サブプロセスとして実呼び出し**する。`CLAUDE_PROJECT_DIR` と stdin を制御して
 PreToolUse フックの実呼び出しを再現し、**終了経路の不変条件(exit 1 を一切踏まない /
 判定は stdout JSON)** まで含めて検証する。
 
-## カバレッジ(33 ケース)
+**verify:** 判定関数は import して直接呼び、CLI と終了コード(0 / 2 / 3)は
+サブプロセスで検証する。exit 1 を使っていないことは、ソース走査と実行の両方で確かめる。
+
+## カバレッジ: guard
 
 | 区分 | 検証内容 | 対応する設計判断 |
 |---|---|---|
@@ -33,7 +43,21 @@ PreToolUse フックの実呼び出しを再現し、**終了経路の不変条�
 | companion 偽陽性 | `cat`・`grep`・`git checkout`・保護→他所書出は素通り | v0.2.1 companion regex の設計 |
 | companion 既知偽陽性 | `grep '>' 保護ファイル` の deny を**現状固定** | レビュー指摘7(安全側の既知挙動) |
 | 失敗時挙動 A/B/C | 不在=オープン / 破損・スキーマ不適合=クローズ / stdin 破損の両分岐 | rev.2 失敗時マトリクス |
+| 不備のある match | 空・欠落・誤記・ツール丸ごとを設定破損として停止 | レビュー指摘6(v0.3.1) |
+| hooks.json | 2 件とも `onFailure: "block"` を持つ | v0.3.1 |
+| 出荷テンプレートの CONFIRM | 編集系 4 ツールすべてで ask | v0.3.1 |
 | cwd フォールバック | env 不在時に event.cwd から解決 | rev.2.1 動作フロー4 |
+
+## カバレッジ: verify
+
+| 区分 | 検証内容 |
+|---|---|
+| 描画 | 決定性・配列順の保存・空節・書込範囲がマーカー内だけであること |
+| check A〜E | JSON 構造 / rules.md ドリフト / settings 整合 / MERGE_MODE / 運用ゲートの各所見コード |
+| template lint | id 重複・件数・実 regex の検査、プレースホルダの除外 |
+| CLI | サブコマンドと終了コードの規約 |
+| テンプレートとの同期 | マーカー文字列、L1 の deny(harness-rules と settings の一致) |
+| guard との一致 | match の受理条件が verify と guard で同じであること(v0.3.1) |
 
 ## 既知の偽陽性テストの扱い
 
