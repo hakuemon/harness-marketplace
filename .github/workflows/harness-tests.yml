@@ -10,12 +10,14 @@ on:
       - "plugins/harness/scripts/**"
       - "plugins/harness/tests/**"
       - "plugins/harness/skills/init/templates/harness-rules.json.template"
+      - "plugins/harness/skills/**/SKILL.md"
       - ".github/workflows/harness-tests.yml"
   pull_request:
     paths:
       - "plugins/harness/scripts/**"
       - "plugins/harness/tests/**"
       - "plugins/harness/skills/init/templates/harness-rules.json.template"
+      - "plugins/harness/skills/**/SKILL.md"
   workflow_dispatch:
 
 jobs:
@@ -43,4 +45,4 @@ jobs:
         run: >
           python3 scripts/harness-verify.py template
           skills/init/templates/harness-rules.json.template
-          --expect-rules 10
+          --expect-rules 11

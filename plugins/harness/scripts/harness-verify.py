@@ -31,6 +31,8 @@ SETTINGS_REL = Path(".claude") / "settings.json"
 SETTINGS_LOCAL_REL = Path(".claude") / "settings.local.json"
 GITFLOW_REL = Path("docs") / "claude" / "git-flow.md"
 
+# git-flow を採用したことの目印になるルール。no-force-push は git-flow 未採用でも
+# 単独で使えるため含めない(含めると、そのプロジェクトが D-ADOPT になる)
 GIT_RULE_IDS = ("no-direct-push-to-base", "no-merge-on-manual")
 MERGE_MODE_ROW = re.compile(r"^\|\s*\*\*MERGE_MODE\*\*\s*\|\s*([^|]+?)\s*\|", re.M)
 

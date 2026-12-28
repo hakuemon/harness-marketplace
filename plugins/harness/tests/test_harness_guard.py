@@ -409,6 +409,134 @@ class TestShippedConfirmTemplate:
         assert "confirm-x" in reason
 
 
+# ---- 出荷テンプレートの push 系ルール(v0.3.2) --------------------------
+# テンプレートの regex を実際の base 名に置換し、エンジンを通して判定する。
+
+class TestShippedGitRules:
+    TPL = TestShippedConfirmTemplate.TPL
+    BASE_ID, FORCE_ID = "no-direct-push-to-base", "no-force-push"
+
+    def _run(self, tmp_path, command, base="main"):
+        with open(self.TPL, encoding="utf-8") as f:
+            rules = json.loads(f.read().replace("{{BASE_BRANCH}}", base))["rules"]
+        rules = [r for r in rules if r["id"] in (self.BASE_ID, self.FORCE_ID)]
+        (tmp_path / ".claude").mkdir()
+        (tmp_path / ".claude" / "harness-rules.json").write_text(
+            json.dumps({"version": 1, "rules": rules}), encoding="utf-8")
+        code, dec, reason = run_guard(
+            {"tool_name": "Bash", "tool_input": {"command": command}}, tmp_path)
+        assert code == 0
+        return dec, reason or ""
+
+    @pytest.mark.parametrize("command", [
+        "git push origin main",
+        "git push -u origin main 2>&1",
+        "git push origin HEAD:main",
+        "git push origin HEAD:refs/heads/main",
+        "git push origin --delete main",
+        "cd /r && git push origin main",
+        "git push \\\n  -u origin \\\n  main",
+        # 以下は v0.3.1 の雛形が見逃していた形
+        "git push origin main; echo ok",
+        "git push origin main&& echo ok",
+        "git push origin main|tail -3",
+        "(git push origin main)",
+        "git push origin main>push.log",
+        "git -C /path/to/repo push origin main",
+        "git -C '/path with space' push origin main",
+        'git -C "$(git rev-parse --show-toplevel)" push origin main',
+        'git -c user.name="A B" push origin main',
+        "git --no-pager push origin main",
+        'git push origin "main"',
+        "git push origin 'HEAD:main'",
+        "git push origin +main",
+    ])
+    def test_push_to_base_denied(self, tmp_path, command):
+        dec, reason = self._run(tmp_path, command)
+        assert dec == "deny" and self.BASE_ID in reason
+
+    @pytest.mark.parametrize("command", [
+        "git push -u origin feat/x",
+        "git push origin feature/main-menu",
+        "git push origin mainline",
+        "git push origin fix-main",
+        "git push origin main:backup/x",
+        "git push -u origin feat/x && gh pr create --base main",
+        "git push -u origin feat/x; git switch main && git pull origin main",
+        "git push origin feat/x 2>&1 | grep main",
+        "git fetch origin main",
+        "git --no-pager stash push main",
+        'grep -rn "git push origin main" docs/',
+        # 以下は v0.3.1 の雛形が誤って止めていた形
+        "git push -u origin feat/x\ngit switch main",
+        "git push -u origin feat/x\nmain",
+    ])
+    def test_other_push_passes(self, tmp_path, command):
+        assert self._run(tmp_path, command)[0] is None
+
+    @pytest.mark.parametrize("base", ["develop", "release/v1"])
+    def test_other_base_names(self, tmp_path, base):
+        for i, (command, expected) in enumerate([
+                (f"git push origin {base}; echo ok", "deny"),
+                (f"git push origin HEAD:{base}", "deny"),
+                (f"git push origin {base}-x", None),
+                ("git push origin main", None)]):
+            root = tmp_path / str(i)
+            root.mkdir()
+            assert self._run(root, command, base)[0] == expected, command
+
+    @pytest.mark.parametrize("command", [
+        "git push --force",
+        "git push -f origin feat/x",
+        "git push -uf origin feat/x",
+        "git push origin feat/x --force; echo ok",
+        "git push --force-with-lease",
+        "git push --force-with-lease=feat/x:abc123 origin feat/x",
+        "git push origin +feat/x",
+        'git push origin "+HEAD:feat/x"',
+        "git -C '/path with space' push -f",
+        "git push \\\n  --force origin feat/x",
+    ])
+    def test_force_push_denied(self, tmp_path, command):
+        dec, reason = self._run(tmp_path, command)
+        assert dec == "deny" and self.FORCE_ID in reason
+
+    @pytest.mark.parametrize("command", [
+        "git push --follow-tags",
+        "git push --no-verify origin feat/force",
+        "git push origin feat/x-f",
+        "git push -u origin feat/x && rm -f a",
+        "git push -u origin feat/x\nrm -f a",
+        "git push origin feat/x | grep -f patterns",
+        "git tag -f v1 && git push origin v1",
+        "git fetch origin +refs/heads/*:refs/remotes/origin/*",
+        'git push origin "v$(date +%Y%m%d)"',
+        'grep -rn "git push --force" docs/',
+    ])
+    def test_not_force_push_passes(self, tmp_path, command):
+        assert self._run(tmp_path, command)[0] is None
+
+    @pytest.mark.parametrize("command", [
+        "git push",                         # base 上かどうかは git の状態に依存
+        "git push origin HEAD",
+        "git push --all origin",
+        'git push origin "$BASE"',
+        'bash -c "git push origin main"',
+    ])
+    def test_known_misses(self, tmp_path, command):
+        """直すべき挙動ではなく現状の記録。拾えるようになったら更新する。"""
+        assert self._run(tmp_path, command)[0] is None
+
+    @pytest.mark.parametrize("command", [
+        'git commit -m "git push origin main を禁止"',
+        "git push origin feature/main",
+        "git push -u origin feat/x  # base is main",
+    ])
+    def test_known_false_positives(self, tmp_path, command):
+        """同上(安全側に倒れる既知の誤発動)。"""
+        assert self._run(tmp_path, command)[0] == "deny"
+
+
 # ---- フックが動けないときは操作を止める(v0.3.1) -------------------------
 # 実際に止まるかは Claude Code 側の挙動(2.1.295 以降)。ここでは設定漏れだけを防ぐ。
 

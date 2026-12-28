@@ -54,10 +54,33 @@ disable-model-invocation: true
 | `docs/claude/git-flow.md` | `git-flow.md.template` | **git ワークフロー採用時のみ**。base ブランチ・TYPE 語彙・MERGE_MODE・PR テンプレ・検証コマンドの規約値。git-flow スキルが参照する(v0.2.2) |
 
 **保護対象 3 ファイルの置き方(v0.3.1):** `harness-rules.json` / `settings.json` / `settings.local.json` を Claude が順に `.claude/` へ書くと、最初の 1 件を置いた時点で自己保護が効き、残りの書込が拒否されて生成が途中で止まる(順番を変えても同じ)。次の手順で置く。
-1. Claude は 3 ファイルをプロジェクト直下の `harness-draft/` に書く(`.claude/` には書かない)
-2. 全文を提示して承認を得たあと、**人間が Claude Code の外のターミナルで**次を実行する: `mkdir -p .claude && cp -i harness-draft/*.json .claude/`。既存の `settings.json` があるときは、マージ済みの全文を下書きにしておく
-3. 3 ファイルが揃ったことを確認し、`harness-draft/` を削除してから、rules.md の render と Phase 3 に進む
+1. Claude は 3 ファイルをプロジェクト直下の `harness-draft/` に書く(`.claude/` には書かない)。同名の既存ファイルがあるときは、統合済みの全文を下書きにする(下記「既存の設定ファイルの統合」)
+2. 新規のファイルは全文、既存のファイルは差分を提示して承認を得る。そのあと**人間が Claude Code の外のターミナルで**、プロジェクトのルートに移動して次を実行する。既存ファイルの控えを取り、置いた内容が下書きと同じかを `cmp` で確かめる(v0.3.2)
+
+   ```bash
+   (
+     set -e
+     mkdir -p .claude
+     backup=$(mktemp -d "$HOME/harness-backup.XXXXXX")
+     for f in harness-rules.json settings.json settings.local.json; do
+       if [ -e ".claude/$f" ]; then cp -p ".claude/$f" "$backup/"; fi
+       cp "harness-draft/$f" ".claude/$f"
+       cmp "harness-draft/$f" ".claude/$f"
+     done
+     echo "3 件とも下書きと一致。控え: $backup"
+   )
+   ```
+
+3. 最後の行に「3 件とも下書きと一致」と出たことを人間に確認する。出ていなければ先へ進まず、出力を見せてもらう(元に戻すときは、人間が控えから `.claude/` へコピーする)。出ていれば `harness-draft/` を削除してから、rules.md の render と Phase 3 に進む。控えは許可設定や環境変数を含みうるため、リポジトリの外に置いてある。Phase 3 が終わったら人間が消してよい
 4. `git check-ignore -v .claude/harness-rules.json` を実行する。無視されていたら、ルールがコミットされず別環境で強制が無効になる(不在=オープン)ため、`.gitignore` に `!.claude/harness-rules.json` を足す差分を提示する
+
+**既存の設定ファイルの統合(v0.3.2):** `settings.json` と `settings.local.json` は、既存の内容に足すだけにする。
+- 既存のキーと値はすべて残す。足すのは、`settings.json` では `permissions.deny` の不足分、`settings.local.json` では `autoMemoryDirectory` だけ
+- `settings.json` に既にある deny は、`harness-rules.json` にも permission 層のルールとして書く(書かないと Phase 3 の check が C-EXTRA を出す。所見を消すために既存の deny を削らない)
+- `autoMemoryDirectory` に別の値が既にあれば、上書きせず人間に確認する
+- 使っていない許可などを見つけても整理しない(報告だけする)
+- 提示の直前に既存ファイルを読み直し、下書きとの差分を作り直す。許可ダイアログで「今後は確認しない」を選ぶと、Claude Code が `settings.local.json` に書き足すため
+- 既存の `settings.local.json` は環境変数などの秘密を含みうるため、全文は会話に出さず差分だけを見せる
 
 **companion ルールの生成規則(v0.2.1):**
 - 親ルールの直後に置き、id は `<親id>-bash`、action は親を継承する
@@ -68,10 +91,13 @@ disable-model-invocation: true
 **git ワークフロー(git-flow)の生成(v0.2.2・採用時のみ):**
 - `docs/claude/git-flow.md` を `git-flow.md.template` から生成。プレースホルダを Phase 1 の回答で置換する: `{{BASE_BRANCH}}` / `{{TYPE_VOCABULARY}}`(表形式)/ `{{COMMIT_LANG}}` / `{{MERGE_STRATEGY}}` / `{{MERGE_MODE}}` / `{{BRANCH_EXAMPLES}}` / `{{VERIFY_CHECKLIST}}` / `{{VERIFY_COMMANDS}}`。検証コマンドは CLAUDE.md のビルド/テストコマンドと一致させる
 - `.claude/harness-rules.json` に **`no-direct-push-to-base` ルールを追加**(harness-rules.json.template の該当ルールを含める)。`{{BASE_BRANCH}}` を実際の base 名に置換する
-- **base push ルールの机上テスト**: 置換後の regex を python3 の re.search で真陽性・偽陽性両方を検証して提示する(例: `git push origin <base>` → deny / `git push origin feature/<base>-x` → 素通り / `git push -u origin feat/x` → 素通り)。承認を得てからルールを確定する
+- 同じく **`no-force-push` ルールを追加**する(v0.3.2。置換する値は無い)。作業ブランチへの force push も止まることをユーザーに伝える
+- **push 系 2 ルールの机上テスト**: 置換後の regex を python3 の re.search で真陽性・偽陽性両方を検証して提示する。承認を得てからルールを確定する
+  - `no-direct-push-to-base`: `git push origin <base>`・`git push origin <base>; echo ok`・`git -C <パス> push origin <base>`・`git push origin "<base>"` → deny / `git push origin feature/<base>-x`・`git push -u origin feat/x`・`git push -u origin feat/x` の次の行に `git switch <base>` → 素通り
+  - `no-force-push`: `git push --force`・`git push -f origin feat/x`・`git push --force-with-lease`・`git push origin +feat/x` → deny / `git push --follow-tags`・`git push -u origin feat/x && rm -f x` → 素通り
 - **MERGE_MODE の扱い(安全側デフォルト = manual):** init は **MERGE_MODE=manual で生成する**(`no-merge-on-manual` ルールを含める=`gh pr merge` を deny)。git-flow.md の MERGE_MODE 値も `manual` にする。**auto へ移行するのは人間の明示的判断**(`no-merge-on-manual` ルールを削除し、git-flow.md の値を `auto` に変える=安全装置を外すには意図的操作が要る)。フェーズの実行時条件はエンジンでなく「ルールの有無」で表現する(エンジン無変更)
 - **base 上での直接 commit は強制層では止めない**(ユーザー確認済みの設計判断)。守るべき境界は「リモート base への push=不可逆な公開」で、これは `no-direct-push-to-base` が止める。ローカル base 上 commit は巻き戻し容易なため教育層(git-flow スキル step 2)に委ねる。**git-guard.sh は生成しない**(その役割は base push ルール + no-merge-on-manual ルール + 教育層に分解吸収された)。settings.json への追加フック登録は不要
-- git-flow スキル本体(プラグイン側 skills/git-flow/)は init の生成対象ではない(プラグイン同梱・全プロジェクト共通)。プロジェクト側に生成するのは規約値(git-flow.md)とルール(harness-rules.json への追加 2 件)のみ
+- git-flow スキル本体(プラグイン側 skills/git-flow/)は init の生成対象ではない(プラグイン同梱・全プロジェクト共通)。プロジェクト側に生成するのは規約値(git-flow.md)とルール(harness-rules.json への追加 3 件: `no-direct-push-to-base` / `no-force-push` / `no-merge-on-manual`)のみ
 
 **autoMemoryDirectory(settings.local.json)の注意:** 公式仕様で値は絶対パスまたは `~/` 始まりが必須。絶対パスはマシン固有になるため、共有される settings.json ではなく gitignore される settings.local.json に置く。プロジェクトの絶対パスは生成時に `pwd` で解決して埋め込む。**別マシンや clone 直後は settings.local.json が無いため、本スキルの再実行(または手動再生成)が必要** — この注意を deviation-log.md にも記載する。
 
@@ -83,7 +109,7 @@ disable-model-invocation: true
 3. **既存 rules.md がある場合(v0.1 → v0.2 移行):** NEVER/CONFIRM ルールを抽出し、層分類(interview.md のフロー)を適用して harness-rules.json への変換案を提示する。rules.md の該当節は生成式に置き換える
 4. **既存 harness-rules.json がある場合(v0.2 → v0.2.1 移行):** `protect-harness-files-bash` の有無を確認し、無ければ追加差分を提示する(ルールファイルは人間編集のため、**差分の適用は人間に依頼する**)。既存 path_glob ルールへの companion 追加も提案する
 5. **rules.md の生成節が旧形式の場合(v0.2.2 以前 → v0.3 移行):** `BEGIN GENERATED` / `END GENERATED` のマーカー対が 3 節そろっているかを確認する。無ければ `docs/MIGRATION-0.2.2-to-0.3.md`(マーケットプレイスのリポジトリ)の手順を案内する。順番は、マーカー差し替え → render の dry-run → 承諾 → render → check
-6. **既存 .claude/settings.json がある場合:** 上書きせず、permissions.deny への追記と autoMemoryDirectory 追加(settings.local.json 側)の**マージ差分**を提示する
+6. **既存 .claude/settings.json または settings.local.json がある場合:** 上書きせず、上記「既存の設定ファイルの統合」に従って統合した下書きと**差分**を提示する
 7. 計画の承認後に適用し、移動・分割・変換の判断はすべて deviation-log.md に記録する
 
 ## Phase 3: レポートと検証
