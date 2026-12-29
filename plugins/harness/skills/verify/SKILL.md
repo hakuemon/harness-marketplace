@@ -17,6 +17,8 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/harness-verify.py check --root <プロジ�
 - 終了コード: **0**=全緑(または未導入)/ **2**=所見あり / **3**=内部エラー。**exit 1 はこのリポジトリでは「未知のクラッシュ経路」を意味するカナリア**であり、観測したらそれ自体を人間に報告する
 - 未導入(harness-rules.json 不在)なら `/harness:init` を案内して終わる
 
+- 「B〜E は調べていない」と出たら、harness-rules.json の必須項目が欠けているか、型が違う(A-FIELD)。人間が直したあとに、もう一度 check を実行する。直すまでは、フックが編集と Bash をすべて止めていることがある
+
 ## 所見の解説(コード → 意味 → 修復者)
 
 | コード | 意味 | 修復 |
@@ -24,9 +26,9 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/harness-verify.py check --root <プロジ�
 | A-DUP / A-FIELD / A-ENUM / A-MATCH / A-REGEX / A-ORPHAN / A-PARSE | harness-rules.json の構造不良(id 重複・必須欠落・不正値・空 match・regex 不能・幽霊ルール・パース不能) | **人間**(ルールファイルは人間のみ編集。修正案の提示まではしてよい) |
 | B-MARKER | rules.md のマーカー対が不健全(欠落・片割れ・逆順・重複) | **人間**(MIGRATION 手順のマーカー差し替えを案内) |
 | B-DRIFT | rules.md 生成節が f(harness-rules.json) と不一致 | **下記の render フロー**(唯一、このスキルが修復まで担える所見) |
-| C-MISSING / C-EXTRA / C-PARSE | settings.json の deny が L1 ルールと不一致(不足=保護が効いていない/過剰=単一情報源違反)・パース不能 | **人間**(settings.json は L1 保護対象) |
+| C-MISSING / C-EXTRA / C-PARSE | settings.json の deny が L1 ルールと不一致(不足=保護が効いていない/過剰=単一情報源違反)・パース不能・形が不正 | **人間**(settings.json は L1 保護対象) |
 | D-MODE / D-DUP / D-ADOPT | MERGE_MODE と no-merge-on-manual ルールの食い違い/git-flow 採用状態の不整合 | **人間**(git-flow.md の切替手順を案内。自動では直さない) |
-| E-LOCAL / E-MEMPATH / E-PARSE | settings.local.json 不在・autoMemoryDirectory 不正・パース不能 | **人間**(内容は人間が作成する。init SKILL.md の再生成注意を案内) |
+| E-LOCAL / E-MEMPATH / E-PARSE | settings.local.json 不在・autoMemoryDirectory 不正(絶対パスでも `~/` 始まりでもない、または実在しない)・パース不能 | **人間**(内容は人間が作成する。init SKILL.md の再生成注意を案内) |
 
 ## B-DRIFT の修復フロー(このスキルの唯一の修復系操作)
 
@@ -49,6 +51,6 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/harness-verify.py check --root <プロジ�
 
 ## しないこと
 
-- harness-rules.json / settings.json / settings.local.json / git-flow.md への書込(すべて人間の領分。B-DRIFT 以外の所見は修復案の**提示**まで)
+- harness-rules.json / settings.json / settings.local.json と、git-flow.md の規約値の表・MERGE_MODE への書込(人間の領分)。B-DRIFT 以外の所見は、修復案の**提示**まで
 - check 以外の文脈での render の無断実行
 - 所見の握りつぶし(全所見をそのまま人間に見せる。要約で件数を減らさない)

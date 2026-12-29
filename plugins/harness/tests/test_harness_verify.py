@@ -287,6 +287,16 @@ class TestCheckA:
         found = codes(hv.check_a(doc))
         assert "A-ENUM" in found and "A-ORPHAN" not in found
 
+    @pytest.mark.parametrize("key", ["id", "action", "layer", "description"])
+    def test_a_field_each_required_key(self, key):
+        doc = make_rules([{k: v for k, v in R_HOOK_DENY.items() if k != key}])
+        assert codes(hv.check_a(doc)) == ["A-FIELD"]
+
+    def test_a_regex_not_a_string(self):
+        doc = make_rules([dict(R_HOOK_DENY,
+                               match={"tool": "Bash", "command_regex": 1})])
+        assert codes(hv.check_a(doc)) == ["A-REGEX"]
+
 
 # ---------------------------------------------------------------------------
 # Check B
@@ -428,6 +438,43 @@ class TestCLI:
         assert payload["status"] == "findings"
         assert payload["findings"][0]["code"] == "A-DUP"
 
+    @pytest.mark.parametrize("doc", [
+        make_rules(None), [], {},
+        make_rules([None]),
+        make_rules([{k: v for k, v in R_HOOK_DENY.items() if k != "id"}]),
+        make_rules([dict(R_HOOK_DENY, id=["x"])]),
+        make_rules([{k: v for k, v in R_HOOK_DENY.items() if k != "description"}]),
+        make_rules([{k: v for k, v in R_HOOK_DENY.items() if k != "match"}]),
+        make_rules([{k: v for k, v in R_L1.items() if k != "deny"}]),
+    ])
+    def test_broken_shape_is_a_finding_not_a_crash(self, tmp_path, doc):
+        """v0.4.1: 必須項目の欠落と型の不正は、exit 3 でなく A-FIELD で伝える。
+
+        id と match の欠落や rules が配列でない場合は、フックが編集と Bash を
+        すべて止めている場面なので、原因が出ないと直せない。
+        """
+        root = write_project(tmp_path, GOOD_DOC)
+        (root / ".claude" / "harness-rules.json").write_text(
+            json.dumps(doc), encoding="utf-8")
+        proc = run_cli(root, "--json")
+        assert proc.returncode == 2, proc.stderr
+        payload = json.loads(proc.stdout)
+        assert {f["code"] for f in payload["findings"]} == {"A-FIELD"}
+        assert "B〜E は調べていない" in payload["message"]
+        for args in (["render", "--root", str(root)],
+                     ["template", str(root / ".claude" / "harness-rules.json"),
+                      "--expect-rules", "1"]):
+            proc = subprocess.run([sys.executable, str(SCRIPT), *args],
+                                  capture_output=True, text=True)
+            assert proc.returncode == 2 and "[A-FIELD]" in proc.stdout, proc.stderr
+
+    def test_other_a_findings_do_not_hide_later_checks(self, tmp_path):
+        """A-FIELD 以外の A の所見なら、B〜E も続けて報告する。"""
+        root = write_project(tmp_path, make_rules([R_HOOK_DENY, R_HOOK_DENY]),
+                             local=None)
+        out = run_cli(root).stdout
+        assert "[A-DUP]" in out and "[D-DUP]" in out and "[E-LOCAL]" in out
+
     def test_default_subcommand_is_check(self, tmp_path):
         root = write_project(tmp_path, GOOD_DOC)
         proc = subprocess.run(
@@ -479,6 +526,13 @@ class TestCheckC:
     def test_c_parse_error(self, tmp_path):
         root = write_project(tmp_path, GOOD_DOC)
         (root / ".claude" / "settings.json").write_text("{壊れた", encoding="utf-8")
+        findings = hv.check_c(GOOD_DOC, root / ".claude" / "settings.json")
+        assert codes(findings) == ["C-PARSE"]
+
+    @pytest.mark.parametrize("settings", [
+        [], {"permissions": None}, {"permissions": {"deny": "Edit(x)"}}])
+    def test_c_wrong_type(self, tmp_path, settings):
+        root = write_project(tmp_path, GOOD_DOC, settings=settings)
         findings = hv.check_c(GOOD_DOC, root / ".claude" / "settings.json")
         assert codes(findings) == ["C-PARSE"]
 
@@ -561,6 +615,24 @@ class TestCheckE:
         root = write_project(tmp_path, GOOD_DOC)
         (root / ".claude" / "settings.local.json").write_text("{壊", encoding="utf-8")
         assert codes(hv.check_e(root)) == ["E-PARSE"]
+
+    def test_e_mempath_home_prefix(self, tmp_path, monkeypatch):
+        """v0.4.1: Claude Code は `~/` 始まりも受け付ける。展開してから調べる。"""
+        monkeypatch.setenv("HOME", str(tmp_path / "home"))
+        (tmp_path / "home" / "mem").mkdir(parents=True)
+        root = write_project(tmp_path / "p", GOOD_DOC,
+                             local={"autoMemoryDirectory": "~/mem"})
+        assert hv.check_e(root) == []
+        root = write_project(tmp_path / "p", GOOD_DOC,
+                             local={"autoMemoryDirectory": "~/no-such"})
+        f = hv.check_e(root)
+        assert codes(f) == ["E-MEMPATH"] and "実在しない" in f[0].message
+
+    @pytest.mark.parametrize("local, code", [
+        ([], "E-PARSE"), ({"autoMemoryDirectory": 1}, "E-MEMPATH")])
+    def test_e_wrong_type(self, tmp_path, local, code):
+        root = write_project(tmp_path, GOOD_DOC, local=local)
+        assert codes(hv.check_e(root)) == [code]
 
 
 # ---------------------------------------------------------------------------
@@ -877,6 +949,97 @@ class TestGitFlowRulesSync:
         rule = dict(R_HOOK_DENY, id="no-force-push")
         root = write_project(tmp_path, make_rules([R_L1, rule]), gitflow=None)
         assert run_cli(root).returncode == 0
+
+
+class TestGitFlowSteps:
+    """step 番号は、人間しか直せない harness-rules.json の理由文からも参照される。"""
+
+    SKILLS = Path(__file__).parent.parent / "skills"
+
+    def _headings(self):
+        text = (self.SKILLS / "git-flow" / "SKILL.md").read_text(encoding="utf-8")
+        return re.findall(r"^### step (\w+): (.+)$", text, re.M)
+
+    def test_verification_comes_before_commit(self):
+        order = [title for _, title in self._headings()]
+        want = ["出荷前の見直し", "検証", "コミット", "push", "PR 作成", "マージ"]
+        found = [next(i for i, t in enumerate(order) if t.startswith(w)) for w in want]
+        assert found == sorted(found)
+
+    def test_numbers_in_shipped_rules_match_headings(self):
+        steps = dict(self._headings())
+        text = (self.SKILLS / "init" / "templates" / "harness-rules.json.template"
+                ).read_text(encoding="utf-8")
+        assert set(re.findall(r"git-flow スキル step (\w+)", text)) == {"2", "7"}
+        assert steps["2"].startswith("作業ブランチを作成")
+        assert steps["7"].startswith("マージ")
+
+
+# ---------------------------------------------------------------------------
+# init の git の確認コマンド(v0.4.1)— SKILL.md のコードブロックをそのまま実行する
+# ---------------------------------------------------------------------------
+
+class TestInitGitIgnoreCommand:
+    SKILL = Path(__file__).parent.parent / "skills" / "init" / "SKILL.md"
+    GUARD = Path(__file__).parent.parent / "scripts" / "harness-guard.py"
+    TEMPLATE = SKILL.parent / "templates" / "harness-rules.json.template"
+    LOCAL, RULES, SHARED = (".claude/settings.local.json",
+                            ".claude/harness-rules.json", ".claude/settings.json")
+
+    def _command(self):
+        blocks = [b for b in re.findall(r"```bash\n(.*?)```",
+                                        self.SKILL.read_text(encoding="utf-8"), re.S)
+                  if "git check-ignore" in b]
+        assert len(blocks) == 1
+        return blocks[0]
+
+    def _run(self, tmp_path, gitignore, add=()):
+        env = {**os.environ, "HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path),
+               "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        root = tmp_path / "p"
+        (root / ".claude").mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(root)], env=env, check=True)
+        for p in (self.LOCAL, self.RULES, self.SHARED):
+            (root / p).write_text("{}", encoding="utf-8")
+        (root / ".gitignore").write_text(gitignore, encoding="utf-8")
+        for p in add:
+            subprocess.run(["git", "add", "-f", p], cwd=root, env=env, check=True)
+        out = subprocess.run(["bash", "-c", self._command()], cwd=root, env=env,
+                             capture_output=True, text=True).stdout
+        tracked, ignored = out.split("無視される:")
+        return tracked.split()[1:], ignored.split()
+
+    def test_reports_each_state(self, tmp_path):
+        fixed = ".claude/*\n!.claude/harness-rules.json\n!.claude/settings.json\n"
+        cases = [
+            ("", (), [], []),
+            (self.LOCAL + "\n", (), [], [self.LOCAL]),
+            (self.LOCAL + "\n", (self.LOCAL,), [self.LOCAL], []),
+            # ディレクトリごとの無視は、! の行では戻らない
+            (".claude/\n!.claude/harness-rules.json\n", (), [],
+             [self.RULES, self.SHARED, self.LOCAL]),
+            (fixed, (), [], [self.LOCAL]),
+        ]
+        for i, (ignore, add, tracked, ignored) in enumerate(cases):
+            assert self._run(tmp_path / str(i), ignore, add) == (tracked, ignored), i
+
+    def test_guard_allows_the_check_but_not_the_untracking(self, tmp_path):
+        (tmp_path / ".claude").mkdir()
+        rules = json.loads(self.TEMPLATE.read_text(encoding="utf-8"))
+        rules["rules"] = [r for r in rules["rules"]
+                          if r["id"].startswith("protect-harness")]
+        (tmp_path / ".claude" / "harness-rules.json").write_text(
+            json.dumps(rules), encoding="utf-8")
+
+        def stdout(command):
+            return subprocess.run(
+                [sys.executable, str(self.GUARD)], capture_output=True, text=True,
+                input=json.dumps({"tool_name": "Bash",
+                                  "tool_input": {"command": command}}),
+                env={"CLAUDE_PROJECT_DIR": str(tmp_path)}).stdout
+
+        assert stdout(self._command()) == ""
+        assert '"deny"' in stdout(f"git rm --cached {self.LOCAL}")
 
 
 # ---------------------------------------------------------------------------

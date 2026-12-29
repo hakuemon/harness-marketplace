@@ -62,13 +62,15 @@ B の不一致には unified diff を添付する。
 | コード | 判定 |
 |---|---|
 | A-DUP | 同一 id のルールが2件以上(※ v0.2.2 で実例発生・PR #8 で解消) |
-| A-FIELD | 必須フィールド欠落(id / action / layer、permission 層は deny 配列、hook 層は match) |
+| A-FIELD | 必須フィールド欠落(id / action / layer / description、permission 層は deny 配列、hook 層は match)、または型の不正(トップレベルに rules 配列が無い、ルールがオブジェクトでない、id が文字列でない) |
 | A-ENUM | layer ∉ {permission, hook, advisory} または action ∉ {deny, ask} |
 | A-MATCH | hook 層の match が空、または tool 欠落、または command_regex / path_glob のいずれも無い・空文字(match:{} は全 deny DoS になる — レビュー指摘6) |
-| A-REGEX | command_regex が re.compile 不能 |
+| A-REGEX | command_regex が re.compile 不能、または文字列でない |
 | A-ORPHAN | 排他3分割のどの節にも属さないルール(幽霊ルール: 強制も表示もされない) |
 
-補足: A-MATCH と同じ条件を、v0.3.1 でエンジン(load_rules)にも入れた(指摘6本体)。不備のある match は「設定破損」としてクローズする。それ以外の項目は従来どおり、エンジンは寛容、厳密検証は verify の責務とする。
+補足: A-MATCH と同じ条件を、v0.3.1 でエンジン(load_rules)にも入れた(指摘6本体)。不備のある match は「設定破損」としてクローズする。エンジンはほかに、`layer` と `action` の不正、hook ルールの `id` の欠落も「設定破損」として止める。それ以外の項目には寛容で、厳密検証は verify の責務とする。
+
+補足(v0.4.1): A-FIELD があれば、A の所見だけを報告して終わる(exit 2)。B〜E と描画は、必須項目がそろっていることを前提に計算するため。A-FIELD 以外の A の所見なら、B〜E も続けて報告する。`description` は描画に使うので必須にした(v0.4.0 までは、欠けていると描画が exit 3 で落ちていた)。
 
 ### B: rules.md ドリフト(本丸)
 
@@ -87,6 +89,7 @@ B の不一致には unified diff を添付する。
 |---|---|
 | C-MISSING | 期待にあり実に無い(L1 保護が実際には効いていない — 最重要) |
 | C-EXTRA | 実にあり期待に無い(harness-rules.json の外で管理される deny = 単一情報源違反。L1 追加はまず permission 層ルールとして JSON に書くのが正) |
+| C-PARSE | パース不能、または `permissions` がオブジェクトでない・`permissions.deny` が配列でない |
 
 ### D: MERGE_MODE 整合
 
@@ -109,7 +112,7 @@ B の不一致には unified diff を添付する。
 | コード | 判定 |
 |---|---|
 | E-LOCAL | `.claude/settings.local.json` 不在 |
-| E-MEMPATH | autoMemoryDirectory が絶対パスでない / 指すディレクトリが実在しない |
+| E-MEMPATH | autoMemoryDirectory が文字列でない / 絶対パスでも `~/` 始まりでもない / 指すディレクトリが実在しない(`~/` は展開してから調べる。v0.4.1) |
 
 機械化不能分(/hooks でのフック実在確認・ワークスペース信頼承認)は**スキル層が出力末尾に人間確認チェックリストとして必ず印字**する(§6)。「verify 緑=全部安全」という誤解を作らないため。
 プラグインバージョンピンの照合はユーザーレベル設定パスに依存するため v1 では見送り(未決事項参照)。
@@ -131,6 +134,7 @@ B の不一致には unified diff を添付する。
 |---|---|
 | harness-rules.json 不在 | 「未導入」報告で **exit 0**(未 init プロジェクトを邪魔しない) |
 | harness-rules.json パース不能 | 所見(exit 2)。壊れた JSON の報告こそ verify の仕事 |
+| 必須項目の欠落・型の不正(A-FIELD) | A の所見だけを報告(exit 2)。B〜E は調べない(v0.4.1) |
 | rules.md 不在 | 所見(B-MARKER 系) |
 | git-flow.md 不在 | D を N/A スキップ(表の下2行の例外あり) |
 | スクリプト内部の予期しない例外 | exit 3+スタックトレース(隠さない) |
@@ -153,7 +157,7 @@ B の不一致には unified diff を添付する。
 ## 7. template lint モード(marketplace CI 用)
 
 - 対象: `harness-rules.json.template`。プレースホルダ `{{...}}` は許容(id の一意性判定はプレースホルダ文字列込みで実施 — `{{CONFIRM_RULE_ID}}` と `{{CONFIRM_RULE_ID}}-bash` は別 id)
-- 実施: A-DUP / A-FIELD / A-ENUM / A-ORPHAN(A-REGEX はプレースホルダ含む regex をスキップ)+ `--expect-rules N` でルール数照合(CI は 11 を渡す。v0.3.2 で no-force-push を追加)
+- 実施: A-DUP / A-FIELD / A-ENUM / A-MATCH / A-ORPHAN(A-REGEX はプレースホルダ含む regex をスキップ)+ `--expect-rules N` でルール数照合(CI は 11 を渡す。v0.3.2 で no-force-push を追加)
 - 既存 GitHub Actions に1ステップ追加。**今回の重複(PR #8 で解消)はこのモードが PR #6 時点で CI 赤にして止めていた**
 
 ## 8. 波及するファイル(実装時の変更一覧)
