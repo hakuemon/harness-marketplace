@@ -7,17 +7,16 @@ name: harness-guard tests
 on:
   push:
     paths:
-      - "plugins/harness/scripts/**"
-      - "plugins/harness/tests/**"
-      - "plugins/harness/skills/init/templates/harness-rules.json.template"
-      - "plugins/harness/skills/**/SKILL.md"
+      - "plugins/harness/**"
+      - ".claude-plugin/marketplace.json"
+      - "README.md"
       - ".github/workflows/harness-tests.yml"
   pull_request:
     paths:
-      - "plugins/harness/scripts/**"
-      - "plugins/harness/tests/**"
-      - "plugins/harness/skills/init/templates/harness-rules.json.template"
-      - "plugins/harness/skills/**/SKILL.md"
+      - "plugins/harness/**"
+      - ".claude-plugin/marketplace.json"
+      - "README.md"
+      - ".github/workflows/harness-tests.yml"
   workflow_dispatch:
 
 jobs:

@@ -4,7 +4,7 @@
 
 ## 実行形態の前提
 
-一次対象は**対話セッション + bypassPermissions**(人間が起動・指示し、Claude がターン内を自律走行、ガードレールが実行中を守る。サブスクリプション枠内で完結)。`claude -p` / Agent SDK は Stage 4(完全自律)の任意オプション — 2026-06-15 以降は独立した Agent SDK クレジット課金の対象のため、採用は技術判断かつコスト判断。
+一次対象は**対話セッション + bypassPermissions**(人間が起動・指示し、Claude がターン内を自律走行、ガードレールが実行中を守る。サブスクリプション枠内で完結)。`claude -p` / Agent SDK は Stage 4(完全自律)の任意オプション。プランのログインで使う分は、対話と同じサブスクリプションの枠から引かれる(2026-06-15 に予定されていた別枠のクレジットへの変更は、2026-12-29 の時点で保留中。[公式ヘルプ](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan))。API キーで使う分は別の課金になる。
 
 ## 動作要件
 
@@ -23,7 +23,7 @@
 harness-marketplace/
 ├── .claude-plugin/marketplace.json    # 配布カタログ
 └── plugins/harness/                   # プラグイン本体(共通・不変層)
-    ├── .claude-plugin/plugin.json     # version 0.3.2
+    ├── .claude-plugin/plugin.json     # version 0.4.0
     ├── hooks/hooks.json               # PreToolUse: 編集系 + Bash で harness-guard を起動
     ├── scripts/                       # Python3 標準ライブラリのみ
     │   ├── harness-guard.py           # ルール強制エンジン
@@ -104,6 +104,18 @@ harness-marketplace/
 
 **導入済みのプロジェクト**: 1 と 2 は新しく init するプロジェクトに効く。`.claude/harness-rules.json` はプロジェクトの所有物なので、プラグインを更新しても変わらず、更新後の作業は必須ではない。取り込むなら、人間が雛形の該当ルールを写し(`{{BASE_BRANCH}}` は base 名に置き換える)、`harness-verify.py render` と `check` を実行する。
 
+## v0.4.0 の変更点
+
+人間と AI の認識のずれを防ぎ、人間のレビューの負担を減らす 3 本柱。エンジン(harness-guard.py)、検証(harness-verify.py)、`.claude/` の 3 ファイルの形式は変わらない。設計は [docs/design/harness-v0.4.0-design.md](docs/design/harness-v0.4.0-design.md)。
+
+1. **合意アンカー**: 今の作業の合意(目的、スコープ外、決めたことと却下した理由、対象の正典、次の一手)を `docs/claude/active-context.md` に書く。CLAUDE.md から `@` で読み込むので、セッションの開始時と会話の要約の直後に読み直される。要約に古い合意が残っていてもアンカーに従うよう、CLAUDE.md の文面と、変えた判断の書き方(日時、人間の指示、何から変えたか)を決めた。戻るのは、書いた合意だけ
+2. **3 段階の仕分けレビュー**: PR の本文と完了報告を 🔴 人に見てほしい急所(最大 3 点)→ 🟡 AI が自分で決めたこと(6 項目)→ 🟢 機械で確認済み、の順にする。🟡 は自己申告なので、「なし」でも判断が無かった証拠にはならない
+3. **正典の同期**: init のときに正典の一覧を `git-flow.md` に書き、PR に「更新したもの」か「更新不要とその理由」を必ず書く
+
+**挙動が変わるもの**: `MERGE_MODE=auto` でも、🔴 か前からの失敗があれば、マージせず PR で止まる。
+
+**導入済みのプロジェクト**: プラグインを更新すると git-flow スキルは新しくなるが、プロジェクトのファイルは変わらない。[docs/MIGRATION-0.3.2-to-0.4.md](docs/MIGRATION-0.3.2-to-0.4.md) に沿って移行する。
+
 ## インストール
 
 ```
@@ -147,15 +159,10 @@ harness-marketplace/
 - **v0.2.2**: git-flow スキル、エンジンの回帰テストと CI
 - **v0.3.0**: `/harness:verify`(check / render / template)
 - **v0.3.1**: 古い記述と抜け漏れの整理
-- **v0.3.2**(現在): push を止めるルールと init の手順の修正
-
-**次: v0.4.0 — 認知ドリフト防止と人間レビュー支援の 3 本柱**(仕様は設計の壁打ちで確定する)
-
-1. 合意アンカー + コンパクション後の自動再注入
-2. 人間のレビュー負荷を下げる 3 段階の仕分け
-3. 設計書・README・版号の同期確認
+- **v0.3.2**: push を止めるルールと init の手順の修正
+- **v0.4.0**(現在): 認知ドリフト防止と人間レビュー支援の 3 本柱(合意アンカー、3 段階の仕分け、正典の同期)
 
 **方針**
 
 - 暴走防止層(harness-guard)は完成・保守モード。L3(PreToolUse での LLM 意味判定)と、Bash 正規表現の拡張は行わない
-- 旧計画の `/harness:update`、レビュー用サブエージェントなど v0.5 以降は、v0.4.0 の完了後に採否と順番を決める
+- 旧計画の `/harness:update`、レビュー用サブエージェントなど v0.5 以降は、v0.4.0 を実際の作業で使ったあとに採否と順番を決める
