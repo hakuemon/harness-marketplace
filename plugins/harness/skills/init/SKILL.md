@@ -32,7 +32,7 @@ disable-model-invocation: true
 
 `templates/interview.md` の質問項目に従う。Phase 0 で判明済みの項目は質問せず、確認結果の追認だけを求める。
 
-重要な確認 3 点:
+重要な確認 5 点:
 - **NEVER 候補の層分類**(interview.md のフロー): 各候補を permission / hook / advisory に仕分け、ユーザーに分類結果を提示して承認を得る
 - **正典の一覧と、導入前からの失敗**(v0.4.0): Phase 0 で見つけた正典の候補から、どれを正とするかを確認する。検証コマンドは、実行してよいかを確認してから 1 回実行し、既に失敗しているものを人間に見せる(interview.md の該当節参照)
 - **CONFIRM の機械化選定**: ask 機械化は 2〜3 個まで。どれを機械化するかユーザーに確認する
@@ -76,7 +76,24 @@ disable-model-invocation: true
    ```
 
 3. 最後の行に「3 件とも下書きと一致」と出たことを人間に確認する。出ていなければ先へ進まず、出力を見せてもらう(元に戻すときは、人間が控えから `.claude/` へコピーする)。出ていれば `harness-draft/` を削除してから、rules.md の render と Phase 3 に進む。控えは許可設定や環境変数を含みうるため、リポジトリの外に置いてある。Phase 3 が終わったら人間が消してよい
-4. `git check-ignore -v .claude/harness-rules.json` を実行する。無視されていたら、ルールがコミットされず別環境で強制が無効になる(不在=オープン)ため、`.gitignore` に `!.claude/harness-rules.json` を足す差分を提示する
+4. git で管理しているプロジェクトでは、3 ファイルの扱いを次のコマンドで確かめ、直す点があれば `.gitignore` の差分を提示する。コマンドに `-v` は付けない(除外を打ち消す行 `!...` に当たったときも表示され、無視されているように見えるため)
+
+   ```bash
+   echo "追跡中:"; git ls-files .claude/settings.local.json
+   echo "無視される:"; git check-ignore .claude/harness-rules.json .claude/settings.json .claude/settings.local.json
+   ```
+
+   - **`settings.local.json` が「無視される」に出ない**: `.gitignore` に `.claude/settings.local.json` を足す。Claude Code が自動で外すのは自分でこのファイルを書いたときだけで、手順 2 のようにコピーで置くと外れない。git-flow は `git add -A` を使うので、そのままだと絶対パスや環境変数がコミットされる(v0.4.1)
+   - **`settings.local.json` が「追跡中」に出る**: 既にコミットされているか、追加されている。`.gitignore` に足すだけでは外れない。`git rm --cached .claude/settings.local.json` を**人間が**実行する(Claude が実行すると自己保護のルールで止まる。手元のファイルは消えない)。push 済みの秘密情報は履歴に残るので、入れ替えが要ることも伝える
+   - **`harness-rules.json` か `settings.json` が「無視される」に出る**: ルールがコミットされず、別環境で強制が無効になる(不在=オープン)。`.gitignore` がディレクトリごと無視している(`.claude/`)と、`!` の行を足しても戻らない。`.claude/` の行を次の 3 行に置き換える
+
+     ```
+     .claude/*
+     !.claude/harness-rules.json
+     !.claude/settings.json
+     ```
+
+   直したあとにもう一度実行し、「追跡中」が空で、「無視される」が `settings.local.json` だけになったことを確かめる
 
 **既存の設定ファイルの統合(v0.3.2):** `settings.json` と `settings.local.json` は、既存の内容に足すだけにする。
 - 既存のキーと値はすべて残す。足すのは、`settings.json` では `permissions.deny` の不足分、`settings.local.json` では `autoMemoryDirectory` だけ
@@ -121,7 +138,7 @@ disable-model-invocation: true
   > このファイルは Claude Code 用の作業手順。全ツール共通のルールは `<そのファイル>`(別のファイル)にある。食い違ったら共通ルールを正とし、人間に報告する。
   ```
 
-**autoMemoryDirectory(settings.local.json)の注意:** 公式仕様で値は絶対パスまたは `~/` 始まりが必須。絶対パスはマシン固有になるため、共有される settings.json ではなく gitignore される settings.local.json に置く。プロジェクトの絶対パスは生成時に `pwd` で解決して埋め込む。**別マシンや clone 直後は settings.local.json が無いため、本スキルの再実行(または手動再生成)が必要** — この注意を deviation-log.md にも記載する。
+**autoMemoryDirectory(settings.local.json)の注意:** 公式仕様で値は絶対パスまたは `~/` 始まりが必須。絶対パスはマシン固有になるため、共有される settings.json ではなく、git に入れない settings.local.json に置く(`.gitignore` の確認は上の手順 4)。プロジェクトの絶対パスは生成時に `pwd` で解決して埋め込む。**別マシンや clone 直後は settings.local.json が無いため、本スキルの再実行(または手動再生成)が必要** — この注意を deviation-log.md にも記載する。
 
 **新規プロジェクトの場合:** 上記をそのまま生成し、生成内容の全文を提示して承認を得る。
 
@@ -131,7 +148,7 @@ disable-model-invocation: true
 3. **既存 rules.md がある場合(v0.1 → v0.2 移行):** NEVER/CONFIRM ルールを抽出し、層分類(interview.md のフロー)を適用して harness-rules.json への変換案を提示する。rules.md の該当節は生成式に置き換える
 4. **既存 harness-rules.json がある場合(v0.2 → v0.2.1 移行):** `protect-harness-files-bash` の有無を確認し、無ければ追加差分を提示する(ルールファイルは人間編集のため、**差分の適用は人間に依頼する**)。既存 path_glob ルールへの companion 追加も提案する
 5. **rules.md の生成節が旧形式の場合(v0.2.2 以前 → v0.3 移行):** `BEGIN GENERATED` / `END GENERATED` のマーカー対が 3 節そろっているかを確認する。無ければ `docs/MIGRATION-0.2.2-to-0.3.md`(マーケットプレイスのリポジトリ)の手順を案内する。順番は、マーカー差し替え → render の dry-run → 承諾 → render → check
-6. **合意アンカーが無い場合(v0.3.x → v0.4.0 移行):** `docs/claude/active-context.md` の有無と、CLAUDE.md に `@docs/claude/active-context.md` があるかを確認する。無ければ `docs/MIGRATION-0.3.2-to-0.4.md`(マーケットプレイスのリポジトリ)の手順を案内する。`.claude/` の 3 ファイルは変えない
+6. **合意アンカーが無い場合(v0.3.x → v0.4.1 移行):** `docs/claude/active-context.md` の有無と、CLAUDE.md に `@docs/claude/active-context.md` があるかを確認する。無ければ `docs/MIGRATION-0.3.2-to-0.4.md`(マーケットプレイスのリポジトリ)の手順を案内する。アンカーはあるが、`operation.md` に「前の作業の片付け」が無い場合(v0.4.0 で導入)は、同じ文書の「v0.4.0 から v0.4.1 へ」を案内する。`.claude/` の 3 ファイルは変えない
 7. **既存 .claude/settings.json または settings.local.json がある場合:** 上書きせず、上記「既存の設定ファイルの統合」に従って統合した下書きと**差分**を提示する
 8. 計画の承認後に適用し、移動・分割・変換の判断はすべて deviation-log.md に記録する
 

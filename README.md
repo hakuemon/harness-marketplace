@@ -23,7 +23,7 @@
 harness-marketplace/
 ├── .claude-plugin/marketplace.json    # 配布カタログ
 └── plugins/harness/                   # プラグイン本体(共通・不変層)
-    ├── .claude-plugin/plugin.json     # version 0.4.0
+    ├── .claude-plugin/plugin.json     # version 0.4.1
     ├── hooks/hooks.json               # PreToolUse: 編集系 + Bash で harness-guard を起動
     ├── scripts/                       # Python3 標準ライブラリのみ
     │   ├── harness-guard.py           # ルール強制エンジン
@@ -120,6 +120,23 @@ harness-marketplace/
 
 **導入済みのプロジェクト**: プラグインを更新すると git-flow スキルは新しくなるが、プロジェクトのファイルは変わらない。[docs/MIGRATION-0.3.2-to-0.4.md](docs/MIGRATION-0.3.2-to-0.4.md) に沿って移行する。
 
+## v0.4.1 の変更点
+
+新機能なし。v0.4.0 のレビューと、設計書の整理で見つかった抜けの修正。ルール強制エンジン(harness-guard.py)、`.claude/` の 3 ファイルの形式は変わらない。
+
+**挙動が変わるもの**
+
+1. **終わった作業の合意が残らないようにした**: `MERGE_MODE=manual` で作業ブランチに居たまま次のセッションを始めると、マージ済みでもアンカーが空に戻らなかった。開始手順で、アンカーが空でなければ、今のブランチに関わらず PR の状態を調べる。途中の作業なら、人間に聞かずに続ける
+2. **検証をコミットの前に移した**: git-flow の順番は「見直し → 検証 → コミット → push → PR」になる。検証に失敗すると、変更はコミットされずに手元に残る。push のあとの直しは追加のコミットにし、amend や force push はしない
+3. **見直しで新規ファイルも読む**: `git diff` には、git に追加していないファイルが出ない。🟡 から漏れやすかった
+4. **`/harness:verify` が、壊れたルールで落ちずに原因を示す**: `id`・`match`・`description` などの欠けや型の違いを、内部エラー(exit 3)でなく所見(exit 2)で出す。このときは B〜E を調べない
+5. **`/harness:verify` が、`~/` で始まる Auto memory の保存先を受け付ける**
+6. **init が `settings.local.json` を git から外したかを確かめる**: コピーで置くと自動では外れず、git-flow の `git add -A` でコミットされるおそれがあった。`.gitignore` が `.claude/` をディレクトリごと無視している場合の直し方も改めた(`!` の行を足すだけでは戻らない)
+
+**文書だけのもの**: アンカーの説明コメントを消さない注意と、日時へのタイムゾーンの追加、移行時に動作確認の項目を引き継ぐ手順、承認後に checklist へ起票する 1 文、verify と git-flow のスキルに残っていた古い記述。
+
+**導入済みのプロジェクト**: [docs/MIGRATION-0.3.2-to-0.4.md](docs/MIGRATION-0.3.2-to-0.4.md)。v0.3.x からは直接 v0.4.1 へ、v0.4.0 からは差分だけを移行できる。**移行の前でも、`.claude/settings.local.json` がコミットされていないかを確かめることをすすめる**(`git ls-files .claude/settings.local.json` が何も出さなければよい)。
+
 ## インストール
 
 ```
@@ -164,7 +181,8 @@ harness-marketplace/
 - **v0.3.0**: `/harness:verify`(check / render / template)
 - **v0.3.1**: 古い記述と抜け漏れの整理
 - **v0.3.2**: push を止めるルールと init の手順の修正
-- **v0.4.0**(現在): 認知ドリフト防止と人間レビュー支援の 3 本柱(合意アンカー、3 段階の仕分け、正典の同期)
+- **v0.4.0**: 認知ドリフト防止と人間レビュー支援の 3 本柱(合意アンカー、3 段階の仕分け、正典の同期)
+- **v0.4.1**(現在): アンカーの片付け、検証の順番、verify と init の抜けの修正
 
 **方針**
 

@@ -14,6 +14,7 @@
 import argparse
 import difflib
 import json
+import os
 import re
 import sys
 import traceback
@@ -153,9 +154,12 @@ def render_sections(doc: dict) -> dict:
 # check A: harness-rules.json の構造健全性(仕様 §2)
 # ---------------------------------------------------------------------------
 
-def check_a(doc: dict, skip_placeholder_regex: bool = False) -> list:
+def check_a(doc, skip_placeholder_regex: bool = False) -> list:
+    """必須項目の欠落と型の不正は A-FIELD。A-FIELD が無ければ、check B〜E と
+    描画は例外を出さずに動く(run_check と run_render がこれを前提にする)。
+    """
     findings = []
-    rules = doc.get("rules")
+    rules = doc.get("rules") if isinstance(doc, dict) else None
     if not isinstance(rules, list):
         findings.append(Finding("A-FIELD", "harness-rules.json",
                                 "トップレベルに rules 配列がない"))
@@ -163,17 +167,26 @@ def check_a(doc: dict, skip_placeholder_regex: bool = False) -> list:
 
     seen_ids = {}
     for idx, rule in enumerate(rules):
-        target = rule.get("id") or f"rules[{idx}]"
+        if not isinstance(rule, dict):
+            findings.append(Finding("A-FIELD", f"rules[{idx}]",
+                                    "ルールがオブジェクトでない"))
+            continue
+        rid = rule.get("id")
+        rid_ok = isinstance(rid, str) and rid != ""
+        target = rid if rid_ok else f"rules[{idx}]"
 
-        # --- A-FIELD: 必須フィールド ---
-        missing = [k for k in ("id", "action", "layer") if not rule.get(k)]
+        # --- A-FIELD: 必須フィールド(description は rules.md の描画に使う) ---
+        missing = [k for k in ("id", "action", "layer", "description")
+                   if not rule.get(k)]
         if missing:
             findings.append(Finding("A-FIELD", target,
                                     f"必須フィールド欠落: {', '.join(missing)}"))
+        if rid and not rid_ok:
+            findings.append(Finding("A-FIELD", target,
+                                    f"id が文字列でない: {rid!r}"))
 
         # --- A-DUP: id 重複(v0.2.2 で実例発生・PR #8 で解消) ---
-        rid = rule.get("id")
-        if rid:
+        if rid_ok:
             if rid in seen_ids:
                 findings.append(Finding(
                     "A-DUP", rid,
@@ -217,7 +230,11 @@ def check_a(doc: dict, skip_placeholder_regex: bool = False) -> list:
                             "A-MATCH", target,
                             "command_regex / path_glob のいずれも無い"))
                     regex = match.get("command_regex")
-                    if regex is not None and not (
+                    if regex is not None and not isinstance(regex, str):
+                        findings.append(Finding(
+                            "A-REGEX", target,
+                            f"command_regex が文字列でない: {regex!r}"))
+                    elif regex is not None and not (
                             skip_placeholder_regex and "{{" in regex):
                         try:
                             re.compile(regex)
@@ -310,7 +327,12 @@ def check_c(doc: dict, settings_path: Path) -> list:
         return [Finding("C-PARSE", str(settings_path),
                         f"settings.json がパース不能: {exc}")]
 
-    actual = data.get("permissions", {}).get("deny", [])
+    permissions = data.get("permissions", {}) if isinstance(data, dict) else None
+    actual = permissions.get("deny", []) if isinstance(permissions, dict) else None
+    if not isinstance(actual, list):
+        return [Finding("C-PARSE", str(settings_path),
+                        "settings.json の形が不正(permissions はオブジェクト、"
+                        "permissions.deny は配列で書く)")]
     findings = []
     missing = [e for e in expected if e not in actual]
     extra = [a for a in actual if a not in expected]
@@ -389,20 +411,26 @@ def check_e(root: Path) -> list:
         return [Finding("E-PARSE", str(local_path),
                         f"settings.local.json がパース不能: {exc}")]
 
+    if not isinstance(data, dict):
+        return [Finding("E-PARSE", str(local_path),
+                        "settings.local.json の最上位がオブジェクトでない")]
+
     amd = data.get("autoMemoryDirectory")
     if amd is None:
         return []  # 機能未使用とみなす(所見なし)
+    if not isinstance(amd, str):
+        return [Finding("E-MEMPATH", "autoMemoryDirectory",
+                        f"文字列でない: {amd!r}")]
     findings = []
-    amd_path = Path(amd)
+    # Claude Code は絶対パスと `~/` 始まりを受け付ける(`~ユーザー名/` は対象外)
+    amd_path = Path(os.path.expanduser(amd) if amd.startswith("~/") else amd)
     if not amd_path.is_absolute():
         findings.append(Finding("E-MEMPATH", "autoMemoryDirectory",
-                                f"絶対パスでない: {amd!r}"))
+                                f"絶対パスでない(`~/` 始まりは使える): {amd!r}"))
     elif not amd_path.is_dir():
         findings.append(Finding("E-MEMPATH", "autoMemoryDirectory",
                                 f"指すディレクトリが実在しない: {amd}"))
     return findings
-
-
 
 
 def run_check(root: Path, as_json: bool) -> int:
@@ -424,7 +452,16 @@ def run_check(root: Path, as_json: bool) -> int:
         report(as_json, status="findings", findings=findings)
         return 2
 
-    findings = (check_a(doc)
+    # 必須項目の欠落や型の不正があると、後の検証は計算できない(例外で exit 3 に
+    # なり、原因の所見が出ない)。A だけを報告する。ほかの A の所見なら続ける
+    a_findings = check_a(doc)
+    if any(f.code == "A-FIELD" for f in a_findings):
+        report(as_json, status="findings", findings=a_findings,
+               message="harness-rules.json の形に不備があるため、B〜E は調べていない。"
+                       "A を直してから、もう一度 check を実行する")
+        return 2
+
+    findings = (a_findings
                 + check_b(doc, rules_md_path)
                 + check_c(doc, root / SETTINGS_REL)
                 + check_d(doc, root / GITFLOW_REL)
@@ -555,7 +592,9 @@ def run_template(file: str, expect_rules) -> int:
     # プレースホルダ {{...}} は文字列として許容。id 一意性はプレースホルダ込みで判定
     findings = check_a(doc, skip_placeholder_regex=True)
 
-    if expect_rules is not None:
+    # ルール数は、A-FIELD(rules が配列でない等)が無いときだけ数えられる
+    countable = not any(f.code == "A-FIELD" for f in findings)
+    if expect_rules is not None and countable:
         actual = len(doc.get("rules", []))
         if actual != expect_rules:
             findings.append(Finding(
