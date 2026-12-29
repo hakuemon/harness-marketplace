@@ -1,5 +1,7 @@
 # meta-harness 設計書 rev.2.2 修正書
 
+> **経緯の記録です。今の設計は [architecture.md](architecture.md) を見てください。** 正規表現の正は、雛形の `harness-rules.json.template` です。
+
 本書は `meta-harness-v0.2-design-rev2.md`(rev.2.1)への修正・追記をまとめた差分文書である。
 本体へのマージ、または本体と並置しての参照のどちらでもよい。
 

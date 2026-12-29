@@ -1,5 +1,7 @@
 # meta-harness v0.2 設計案 — NEVER ルール強制エンジン + Auto memory 運用
 
+> **経緯の記録です。今の設計は [architecture.md](architecture.md) を見てください。** この下書きの案は、名前も含めて rev.2 で大きく変わりました。
+
 ステータス: 壁打ち用ドラフト(未承認)
 前提文書: claude-code-8-mechanisms.md / claude-code-hooks-reference-ja.md
 作成日: 2026-06-12

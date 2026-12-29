@@ -1,5 +1,7 @@
 # meta-harness 設計書 rev.2.3 修正書
 
+> **経緯の記録です。今の設計は [architecture.md](architecture.md) を見てください。** `MERGE_MODE=auto` の止まる条件と、git 系のルールの数は、その後変わっています。
+
 本書は `meta-harness-v0.2-design-rev2.md`(rev.2.1)+ `rev2.2-amendment.md` への追補差分である。
 本体・rev.2.2 と並置して参照する。rev.2.2 が「v0.2 スモークテストの発見への修正」を主題とするのに対し、
 本書は **v0.2.2 リリース(git-flow スキル・エンジンのテスト資産)と、設計の客観レビューで確定した一般原則(権限分立)** を主題とする。
