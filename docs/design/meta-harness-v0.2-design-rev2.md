@@ -1,5 +1,7 @@
 # meta-harness v0.2 設計書 rev.2 — ルール強制エンジン + Auto memory 運用
 
+> **経緯の記録です。今の設計は [architecture.md](architecture.md) を見てください。** Auto memory の設定場所、python3 が無いときの扱い、L3 や Stop フックの予定は、その後変わっています。
+
 ステータス: **承認済み設計**(未決事項5件の壁打ち完了。実装着手可)
 前提文書: claude-code-8-mechanisms.md / claude-code-hooks-reference-ja.md
 作成日: 2026-06-12(rev.1: 同日ドラフト → rev.2: 5論点の決定+実行形態の前提を反映)
