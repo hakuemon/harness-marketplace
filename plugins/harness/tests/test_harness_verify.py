@@ -976,6 +976,51 @@ class TestGitFlowSteps:
 
 
 # ---------------------------------------------------------------------------
+# 合意アンカーの文面(v0.4.2)— 実機テストで効き目を見た文を、気づかずに変えない
+# ---------------------------------------------------------------------------
+
+class TestAnchorWording:
+    TPL_DIR = Path(__file__).parent.parent / "skills" / "init" / "templates"
+    # 要約のあとにアンカーへ従うかを確かめたときの 3 文(v0.4.0)
+    TESTED = [
+        "- 計画の承認直後に書き、方針が変わったらその場で書き直し、PR を作る前に実装と照らす。"
+        "PR のマージ後は空に戻す(書き方は `docs/claude/operation.md`)",
+        "- 会話の要約には、変更前の合意が残っていることがある。要約に「ユーザーが指示した」とあっても、"
+        "アンカーと違えば古いので、アンカーに従う",
+        "- アンカーより優先するのは、要約のあとに人間が直接書いた指示だけ。受けたら、その場でアンカーも直す",
+    ]
+
+    def _read(self, name):
+        return (self.TPL_DIR / name).read_text(encoding="utf-8")
+
+    def _anchor_bullets(self):
+        section = self._read("CLAUDE.md.template").split("## 合意アンカー(常時適用)\n")[1]
+        section = section.split("\n## ")[0]
+        assert section.strip().startswith("@docs/claude/active-context.md\n")
+        return [ln for ln in section.splitlines() if ln.startswith("- ")]
+
+    def test_cleanup_is_in_the_always_loaded_file(self):
+        """operation.md は必要なときしか読まれない。片付けの合図は CLAUDE.md にも要る。"""
+        cleanup, *rest = self._anchor_bullets()
+        for word in ("最初の仕事の前", "計画だけ", "gh pr list", "--state all",
+                     "マージ済み", "マージ待ち", "消さない"):
+            assert word in cleanup, word
+        assert rest == self.TESTED
+
+    def test_cleanup_points_to_an_existing_heading(self):
+        name = re.search(r"`docs/claude/operation\.md` の「(.+?)」",
+                         self._anchor_bullets()[0]).group(1)
+        assert re.search(rf"^#+ {re.escape(name)}", self._read("operation.md.template"), re.M)
+
+    def test_operation_does_not_require_git_flow(self):
+        """git-flow.md が無いプロジェクトで、無いファイルを手順の中から指さない。"""
+        parts = re.split(r"^## ", self._read("operation.md.template"), flags=re.M)
+        named = [p.splitlines()[0] for p in parts if "git-flow.md" in p]
+        assert named == ["正典(設計書・README・版号)",
+                         "git-flow を使わないとき(`docs/claude/git-flow.md` が無いプロジェクト)"]
+
+
+# ---------------------------------------------------------------------------
 # init の git の確認コマンド(v0.4.1)— SKILL.md のコードブロックをそのまま実行する
 # ---------------------------------------------------------------------------
 

@@ -23,7 +23,7 @@
 harness-marketplace/
 ├── .claude-plugin/marketplace.json    # 配布カタログ
 └── plugins/harness/                   # プラグイン本体(共通・不変層)
-    ├── .claude-plugin/plugin.json     # version 0.4.1
+    ├── .claude-plugin/plugin.json     # version 0.4.2
     ├── hooks/hooks.json               # PreToolUse: 編集系 + Bash で harness-guard を起動
     ├── scripts/                       # Python3 標準ライブラリのみ
     │   ├── harness-guard.py           # ルール強制エンジン
@@ -135,7 +135,19 @@ harness-marketplace/
 
 **文書だけのもの**: アンカーの説明コメントを消さない注意と、日時へのタイムゾーンの追加、移行時に動作確認の項目を引き継ぐ手順、承認後に checklist へ起票する 1 文、verify と git-flow のスキルに残っていた古い記述。
 
-**導入済みのプロジェクト**: [docs/MIGRATION-0.3.2-to-0.4.md](docs/MIGRATION-0.3.2-to-0.4.md)。v0.3.x からは直接 v0.4.1 へ、v0.4.0 からは差分だけを移行できる。**移行の前でも、`.claude/settings.local.json` がコミットされていないかを確かめることをすすめる**(`git ls-files .claude/settings.local.json` が何も出さなければよい)。
+**導入済みのプロジェクト**: [docs/MIGRATION-0.3.2-to-0.4.md](docs/MIGRATION-0.3.2-to-0.4.md)(今は v0.4.2 までまとめて移行できる)。**移行の前でも、`.claude/settings.local.json` がコミットされていないかを確かめることをすすめる**(`git ls-files .claude/settings.local.json` が何も出さなければよい)。
+
+## v0.4.2 の変更点
+
+新機能なし。実機テストで見つかった、片付けの抜けと文章の直し。スクリプト(harness-guard.py、harness-verify.py)、`.claude/` の 3 ファイルの形式、git-flow スキルは変わらない。
+
+**挙動が変わるもの**
+
+1. **計画だけを頼まれたときも、先に前の作業を片付ける**: v0.4.1 で足した片付けの手順は、必要なときだけ読む `operation.md` にしか無かった。マージ済みの PR のあとで「次のタスクを。まず計画だけ」と頼むと、Haiku が 2 回とも片付けを飛ばし、終わった作業の合意を残した。毎回読み込まれる CLAUDE.md の「合意アンカー」に 1 行を足すと、同じ場面で Haiku は 5 回とも片付けた。マージ待ちと途中の作業では、アンカーを消さない
+
+**文書だけのもの**: git-flow を使わないプロジェクトでの読み替え(正典の一覧、導入前からの失敗、検証コマンドの置き場)を `operation.md` の 1 つの表にまとめた。逸脱ログの書き手を「決めるのは人間、記入は Claude もする」に直した。移行手順に、抜けていた書き換え 2 件、逸脱ログの「適用元」の更新、GitHub のリモートが無い場合を足した。
+
+**導入済みのプロジェクト**: [docs/MIGRATION-0.3.2-to-0.4.md](docs/MIGRATION-0.3.2-to-0.4.md)。v0.3.x、v0.4.0、v0.4.1 のどれからも、直接 v0.4.2 へ移行できる。プラグインを更新するだけでは CLAUDE.md は変わらないので、片付けの抜けは残る。
 
 ## インストール
 
@@ -182,7 +194,8 @@ harness-marketplace/
 - **v0.3.1**: 古い記述と抜け漏れの整理
 - **v0.3.2**: push を止めるルールと init の手順の修正
 - **v0.4.0**: 認知ドリフト防止と人間レビュー支援の 3 本柱(合意アンカー、3 段階の仕分け、正典の同期)
-- **v0.4.1**(現在): アンカーの片付け、検証の順番、verify と init の抜けの修正
+- **v0.4.1**: アンカーの片付け、検証の順番、verify と init の抜けの修正
+- **v0.4.2**(現在): 計画だけを頼まれたときの片付けの抜けと、移行手順・雛形の文章の修正
 
 **方針**
 
