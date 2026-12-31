@@ -10,12 +10,16 @@ on:
       - "plugins/harness/**"
       - ".claude-plugin/marketplace.json"
       - "README.md"
+      - "CHANGELOG.md"
+      - "docs/DEVELOPMENT.md"
       - ".github/workflows/harness-tests.yml"
   pull_request:
     paths:
       - "plugins/harness/**"
       - ".claude-plugin/marketplace.json"
       - "README.md"
+      - "CHANGELOG.md"
+      - "docs/DEVELOPMENT.md"
       - ".github/workflows/harness-tests.yml"
   workflow_dispatch:
 

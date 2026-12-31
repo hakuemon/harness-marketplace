@@ -4,7 +4,7 @@
 |---|---|---|---|
 | `test_harness_guard.py` | `scripts/harness-guard.py` | 109 | ルール強制の判定と失敗時挙動(設計レビュー指摘1) |
 | `test_harness_verify.py` | `scripts/harness-verify.py`・出荷テンプレート・init の配置コマンド | 136 | 整合検証・描画・lint(設計レビュー指摘2) |
-| `test_release_version.py` | `plugin.json`・`marketplace.json`・README | 1 | 配布する版号の一致(v0.4.0) |
+| `test_release_version.py` | `plugin.json`・`marketplace.json`・`CHANGELOG.md`・`docs/DEVELOPMENT.md` | 1 | 配布する版号の一致(v0.4.0) |
 
 件数は parametrize の展開後。増減したらこの表も更新する。
 
