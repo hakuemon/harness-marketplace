@@ -4,7 +4,7 @@
 - この文書は、今の設計だけを書く。決めたときの経緯や却下した案は、[経緯の文書](#12-経緯の文書)にある
 - 正の置き場所: **動きはスクリプト、文面は雛形とスキル、設計の判断はこの文書**。設計の判断を変える PR では、この文書も同じ PR で直す
 
-使い始める手順と更新の手順は [README](../../README.md) にある。
+導入、使い方、更新の手順は [README](../../README.md) に、版ごとの変更点とロードマップは [CHANGELOG](../../CHANGELOG.md) に、構造、スモークテスト、版の出し方は [DEVELOPMENT](../DEVELOPMENT.md) にある。
 
 ## 1. 目的と守備範囲
 
@@ -224,9 +224,10 @@ PR の本文と完了報告は、この順で書く。
 
 ## 8. 版号・テスト・配布
 
-- 版号は `plugin.json` を基準に、`marketplace.json` と README の 3 か所をそろえる。ずれるとテストが落ちる
+- 版号は `plugin.json` を基準に、`marketplace.json`、[DEVELOPMENT](../DEVELOPMENT.md) の構造、[CHANGELOG](../../CHANGELOG.md) の 2 か所(ロードマップの「(現在)」と、いちばん上の「変更点」)をそろえる。ずれるとテストが落ちる
+- README は導入する人のための文書。版号と、版ごとの変更点は書かない
 - テストは guard と verify の判定、雛形とスキルの整合、init の配置コマンドを見る。内訳は [tests/README.md](../../plugins/harness/tests/README.md)
-- CI は Python 3.10 と 3.12 で、テストと雛形の lint を動かす。`docs/` だけを変えた PR では動かない
+- CI は Python 3.10 と 3.12 で、テストと雛形の lint を動かす。`docs/` は、版号を持つ `DEVELOPMENT.md` を変えたときだけ動く
 - 版号を上げないと、プラグインの変更は配信されない。`docs/` だけの変更は配信物に入らない
 
 ## 9. 採用しなかったこと・凍結中のこと
