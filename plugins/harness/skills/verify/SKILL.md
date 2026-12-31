@@ -1,6 +1,6 @@
 ---
 name: verify
-description: ハーネス生成物の整合検証(doctor)。harness-rules.json の構造健全性、rules.md 生成節のドリフト、settings.json と L1 ルールの整合、MERGE_MODE 整合、運用ゲートを機械チェックし、所見を解説して修復を案内する。「verify」「検証して」「整合チェック」「ドリフト確認」「ハーネスの健康診断」「rules.md を再生成」などの文脈、harness-rules.json の変更後、プラグイン更新後、セッション開始時の運用確認、既存プロジェクトの移行後に使用する。
+description: ハーネス生成物の整合検証(doctor)。harness-rules.json の構造健全性、rules.md 生成節のドリフト、settings.json と L1 ルールの整合、MERGE_MODE 整合、運用ゲートを機械チェックし、所見を解説して修復を案内する。「verify」「検証して」「整合チェック」「ドリフト確認」「ハーネスの健康診断」「rules.md を再生成」などの文脈、harness-rules.json の変更後、プラグイン更新後、既存プロジェクトの移行後に使用する。
 ---
 
 # verify(整合検証)

@@ -966,6 +966,12 @@ class TestGitFlowSteps:
         found = [next(i for i, t in enumerate(order) if t.startswith(w)) for w in want]
         assert found == sorted(found)
 
+    def test_pr_title_comes_from_the_project(self):
+        """タイトルの形はプロジェクトの規約。スキルに決め打ちしない(v0.4.3)。"""
+        text = (self.SKILLS / "git-flow" / "SKILL.md").read_text(encoding="utf-8")
+        create = [ln for ln in text.splitlines() if ln.startswith("`gh pr create")]
+        assert len(create) == 1 and '--title "<規約のタイトル>"' in create[0]
+
     def test_numbers_in_shipped_rules_match_headings(self):
         steps = dict(self._headings())
         text = (self.SKILLS / "init" / "templates" / "harness-rules.json.template"
@@ -1018,6 +1024,32 @@ class TestAnchorWording:
         named = [p.splitlines()[0] for p in parts if "git-flow.md" in p]
         assert named == ["正典(設計書・README・版号)",
                          "git-flow を使わないとき(`docs/claude/git-flow.md` が無いプロジェクト)"]
+
+    def test_agreements_and_ai_decisions_are_separate(self):
+        """AI の判断が合意に混じると、PR の 🟡 から漏れる(v0.4.3)。"""
+        anchor = self._read("active-context.md.template")
+        body = anchor.split("-->")[1]
+        assert re.findall(r"^## (.+)\n\n- (.+)$", body, re.M) == [
+            ("目的とスコープ外", "目的: なし"), ("合意した判断", "なし"),
+            ("AI が決めたこと(人間は未確認)", "なし"), ("対象の正典", "なし"), ("次の一手", "なし")]
+        operation = self._read("operation.md.template")
+        for text in (anchor, operation):
+            assert "人間が言葉で決めたか、選んだことだけ" in text
+        ship = (self.TPL_DIR.parents[1] / "git-flow" / "SKILL.md").read_text(encoding="utf-8")
+        not_a_basis = "アンカーの「AI が決めたこと」は根拠に数えず"
+        assert not_a_basis in operation and not_a_basis in ship
+
+    def test_next_task_skips_open_prs(self):
+        """base の checklist では、マージ待ちのタスクがまだ「未着手」に見える(v0.4.3)。"""
+        steps = self._read("operation.md.template").split("## セッション開始手順")[1]
+        assert "gh pr list --state open" in steps.split("### ")[0]
+        assert "gh pr list --state open" in self._read("checklist.md.template")
+
+    def test_advisory_heading_covers_confirm(self):
+        """advisory の節には action: ask のルールも出る。見出しで NEVER と言い切らない(v0.4.3)。"""
+        heading = re.search(r"^## (.+)\n\n<!-- BEGIN GENERATED: never-advisory",
+                            self._read("rules.md.template"), re.M).group(1)
+        assert not heading.startswith("NEVER") and "CONFIRM" in heading
 
 
 # ---------------------------------------------------------------------------

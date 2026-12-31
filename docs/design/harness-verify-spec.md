@@ -79,7 +79,7 @@ B の不一致には unified diff を添付する。
 | コード | 判定 |
 |---|---|
 | B-MARKER | BEGIN/END マーカーの欠落・不対応・重複 |
-| B-DRIFT | マーカー間テキストが f の出力とバイト不一致(diff 添付) |
+| B-DRIFT | マーカー間テキストが f の出力と不一致(diff 添付)。改行コードの違い(CRLF と LF)は数えない。本書のほかの箇所の「バイト比較」「バイト一致」も同じ |
 
 ### C: settings.json ↔ L1 ルールの整合
 
@@ -102,6 +102,7 @@ B の不一致には unified diff を添付する。
 | manual | 2+ | D-DUP(A-DUP と重複検出だが文脈を付す) |
 | auto | 0 | PASS |
 | auto | 1+ | D-MODE(auto なのにマージが deny される) |
+| manual・auto 以外の値、または MERGE_MODE の行が無い | 個数によらない | D-MODE |
 | ファイル無し | 0(no-direct-push-to-base も無し) | N/A(git-flow 未採用) |
 | ファイル無し | 1+(git 系ルールあり) | D-ADOPT(採用状態の不整合) |
 
