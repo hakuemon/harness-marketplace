@@ -23,7 +23,7 @@
 harness-marketplace/
 ├── .claude-plugin/marketplace.json    # 配布カタログ
 └── plugins/harness/                   # プラグイン本体(共通・不変層)
-    ├── .claude-plugin/plugin.json     # version 0.4.3
+    ├── .claude-plugin/plugin.json     # version 0.4.4
     ├── hooks/hooks.json               # PreToolUse: 編集系 + Bash で harness-guard を起動
     ├── scripts/                       # Python3 標準ライブラリのみ
     │   ├── harness-guard.py           # ルール強制エンジン
@@ -135,7 +135,7 @@ harness-marketplace/
 
 **文書だけのもの**: アンカーの説明コメントを消さない注意と、日時へのタイムゾーンの追加、移行時に動作確認の項目を引き継ぐ手順、承認後に checklist へ起票する 1 文、verify と git-flow のスキルに残っていた古い記述。
 
-**導入済みのプロジェクト**: [docs/MIGRATION-0.3.2-to-0.4.md](docs/MIGRATION-0.3.2-to-0.4.md)(今は v0.4.3 までまとめて移行できる)。**移行の前でも、`.claude/settings.local.json` がコミットされていないかを確かめることをすすめる**(`git ls-files .claude/settings.local.json` が何も出さなければよい)。
+**導入済みのプロジェクト**: [docs/MIGRATION-0.3.2-to-0.4.md](docs/MIGRATION-0.3.2-to-0.4.md)(今は v0.4.4 までまとめて移行できる)。**移行の前でも、`.claude/settings.local.json` がコミットされていないかを確かめることをすすめる**(`git ls-files .claude/settings.local.json` が何も出さなければよい)。
 
 ## v0.4.2 の変更点
 
@@ -164,7 +164,26 @@ harness-marketplace/
 
 **実機テストの結果**(2026-12-31、v0.4.2 と同じ会話で比べた): 人間の触れていない細部を合意に書かなかったのは、Sonnet が 0 / 3 → 5 / 5、Haiku が 0 / 2 → 4 / 5。マージ待ちのタスクは、2 つのモデルを合わせて 0 / 3 → 5 / 5 で選ばなくなった。Haiku には弱点が残る。上限を超えたときの扱いのような細部を合意に混ぜることや、PR の 🟡 で AI の判断を「合意済み」と説明することがあるので、「合意した判断」の節と 🟡 は人間も目を通す。回数と未確認の点は [設計書の §11](docs/design/architecture.md#11-確かめたことと未確認のこと) にある。
 
-**導入済みのプロジェクト**: [docs/MIGRATION-0.3.2-to-0.4.md](docs/MIGRATION-0.3.2-to-0.4.md)。v0.3.x 以降のどの版からも、直接 v0.4.3 へ移行できる。プラグインを更新するだけでは、アンカーと `operation.md` は変わらない。
+**導入済みのプロジェクト**: [docs/MIGRATION-0.3.2-to-0.4.md](docs/MIGRATION-0.3.2-to-0.4.md)。v0.3.x 以降のどの版からも、直接いまの版へ移行できる。プラグインを更新するだけでは、アンカーと `operation.md` は変わらない。
+
+## v0.4.4 の変更点
+
+新機能なし。ほかの 2 つの AI モデルにレビューしてもらい、見つかった手順の抜けのうち、実際の開発で使う前に直すものだけを直した。スクリプト(harness-guard.py、harness-verify.py)、`.claude/` の 3 ファイル、アンカーの雛形は変わらない。
+
+**挙動が変わるもの**
+
+1. **頼まれた所で止まる**: 「コミットして」ならコミット、「push して」なら push で終わる。これまでは、どちらも PR の作成まで進む書き方だった
+2. **git-flow を採用していないプロジェクトでは、git-flow スキルを使わない**: `docs/claude/git-flow.md` が無ければ、値を推定して出荷することはしない。値が欠けていても、base ブランチと `MERGE_MODE` は推定しない
+3. **合意に無いデータの削除などは、コミットの前に止まって聞く**: データの削除・上書き・切り捨て、外部への公開や送信、権限の拡大が対象。これまでは、PR の 🔴 に書いて進むこともできた。ほかの判断は、今までどおり 🔴 と 🟡 に書く
+4. **検証が通ったタスクに、コミットの前に完了の印を付ける**: 付けないままマージすると、終わったタスクがまた選ばれるおそれがあった。前からの失敗だけが残るときも付ける
+5. **設計書を直すのは、🟡 と 🔴 を拾ったあと**: 先に直すと、AI が自分で書いた設計書を根拠にして、🟡 から漏れるおそれがあった
+6. **次のタスクを選ぶ前に、base を最新にする**: アンカーが空でも行う。Haiku は、必要なときだけ読む文書に書くと飛ばすことがあったので、`CLAUDE.md` にも書いた
+7. **セッションの終わりに、頼まれていないコミットをしない**: 残った変更は報告する
+8. **init の下書きを、書く前に git の対象から外す**: 途中で中断しても、`git add -A` に入らない
+
+**実機テストの結果**(2026-12-31、Haiku と Sonnet): 上の 1〜4 は、試した範囲で外れなし。6 は、`CLAUDE.md` に書く前の Haiku が 0 / 2 と 2 / 5 で、書いたあとは 5 / 5。8 は自動テストだけで、init を通しては試していない。回数と弱点は [設計書の §11](docs/design/architecture.md#11-確かめたことと未確認のこと) にある。
+
+**導入済みのプロジェクト**: [docs/MIGRATION-0.3.2-to-0.4.md](docs/MIGRATION-0.3.2-to-0.4.md)。v0.4.3 からは `CLAUDE.md`、`operation.md`、`checklist.md` を直す。git-flow スキルの変更は、プラグインの更新だけで効く。
 
 ## インストール
 
@@ -198,7 +217,7 @@ harness-marketplace/
 2. push → 各環境で更新する。セッション内なら `/plugin marketplace update meta-harness`(導入済みプラグインも更新される)。ターミナルなら `claude plugin marketplace update meta-harness` のあとに `claude plugin update harness@meta-harness`(前者だけではプラグインは旧版のまま)
 3. `/reload-plugins` またはセッション再起動 → `/hooks` でフック実在確認(スモークテスト #0)
 
-**v0.2.0 で init 済みのプロジェクトへの適用:** `.claude/harness-rules.json` は人間編集のため、`protect-harness-files-bash` ルール(templates/harness-rules.json.template 参照)を**人間が手動で追記**し、rules.md の生成節を再生成する。または /harness:init を再実行して移行差分の提示を受ける。続けて [v0.2.2 → v0.3](docs/MIGRATION-0.2.2-to-0.3.md)、[v0.3.x → v0.4.3](docs/MIGRATION-0.3.2-to-0.4.md) の順に進む。
+**v0.2.0 で init 済みのプロジェクトへの適用:** `.claude/harness-rules.json` は人間編集のため、`protect-harness-files-bash` ルール(templates/harness-rules.json.template 参照)を**人間が手動で追記**し、rules.md の生成節を再生成する。または /harness:init を再実行して移行差分の提示を受ける。続けて [v0.2.2 → v0.3](docs/MIGRATION-0.2.2-to-0.3.md)、[v0.3.x → v0.4.4](docs/MIGRATION-0.3.2-to-0.4.md) の順に進む。
 
 ## ロードマップ
 
@@ -213,7 +232,8 @@ harness-marketplace/
 - **v0.4.0**: 認知ドリフト防止と人間レビュー支援の 3 本柱(合意アンカー、3 段階の仕分け、正典の同期)
 - **v0.4.1**: アンカーの片付け、検証の順番、verify と init の抜けの修正
 - **v0.4.2**: 計画だけを頼まれたときの片付けの抜けと、移行手順・雛形の文章の修正
-- **v0.4.3**(現在): 合意と AI の判断の書き分け、マージ待ちのタスクの見落としなど、実際の移行で見つかった抜けの修正
+- **v0.4.3**: 合意と AI の判断の書き分け、マージ待ちのタスクの見落としなど、実際の移行で見つかった抜けの修正
+- **v0.4.4**(現在): 頼まれた所で止まる、合意に無いデータの削除は止まって聞くなど、レビューで見つかった手順の抜けの修正
 
 **方針**
 
