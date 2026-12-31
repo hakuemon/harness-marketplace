@@ -58,7 +58,18 @@ disable-model-invocation: true
 | `docs/claude/git-flow.md` | `git-flow.md.template` | **git ワークフロー採用時のみ**。base ブランチ・TYPE 語彙・MERGE_MODE・PR テンプレ・検証コマンドの規約値と、正典の一覧・導入前からの失敗(v0.4.0)。git-flow スキルが参照する(v0.2.2) |
 
 **保護対象 3 ファイルの置き方(v0.3.1):** `harness-rules.json` / `settings.json` / `settings.local.json` を Claude が順に `.claude/` へ書くと、最初の 1 件を置いた時点で自己保護が効き、残りの書込が拒否されて生成が途中で止まる(順番を変えても同じ)。次の手順で置く。
-1. Claude は 3 ファイルをプロジェクト直下の `harness-draft/` に書く(`.claude/` には書かない)。同名の既存ファイルがあるときは、統合済みの全文を下書きにする(下記「既存の設定ファイルの統合」)
+1. git で管理しているプロジェクトでは、下書きを書く前に、`harness-draft/` を git の対象から外す。下書きは環境変数などの秘密を含みうるので、途中で中断しても `git add -A` に入らないようにするため(v0.4.4)。手元だけの設定(`.git/info/exclude`)なので、コミットされる変更は増えない
+
+   ```bash
+   f=$(git rev-parse --git-path info/exclude)
+   mkdir -p "$(dirname "$f")"
+   grep -qxF 'harness-draft/' "$f" 2>/dev/null || printf '\n%s\n' 'harness-draft/' >> "$f"
+   echo "追跡中の下書き:"; git ls-files harness-draft/
+   ```
+
+   「追跡中の下書き」の下に何か出たら、既にコミットされているか、追加されている。先へ進まず人間に伝える
+
+   そのあと、Claude は 3 ファイルをプロジェクト直下の `harness-draft/` に書く(`.claude/` には書かない)。同名の既存ファイルがあるときは、統合済みの全文を下書きにする(下記「既存の設定ファイルの統合」)
 2. 新規のファイルは全文、既存のファイルは差分を提示して承認を得る。そのあと**人間が Claude Code の外のターミナルで**、プロジェクトのルートに移動して次を実行する。既存ファイルの控えを取り、置いた内容が下書きと同じかを `cmp` で確かめる(v0.3.2)
 
    ```bash
@@ -149,7 +160,7 @@ disable-model-invocation: true
 3. **既存 rules.md がある場合(v0.1 → v0.2 移行):** NEVER/CONFIRM ルールを抽出し、層分類(interview.md のフロー)を適用して harness-rules.json への変換案を提示する。rules.md の該当節は生成式に置き換える
 4. **既存 harness-rules.json がある場合(v0.2 → v0.2.1 移行):** `protect-harness-files-bash` の有無を確認し、無ければ追加差分を提示する(ルールファイルは人間編集のため、**差分の適用は人間に依頼する**)。既存 path_glob ルールへの companion 追加も提案する
 5. **rules.md の生成節が旧形式の場合(v0.2.2 以前 → v0.3 移行):** `BEGIN GENERATED` / `END GENERATED` のマーカー対が 3 節そろっているかを確認する。無ければ `docs/MIGRATION-0.2.2-to-0.3.md`(マーケットプレイスのリポジトリ)の手順を案内する。順番は、マーカー差し替え → render の dry-run → 承諾 → render → check
-6. **合意アンカーが無い、または古い場合(v0.3.x〜v0.4.2 → v0.4.3 移行):** `docs/claude/active-context.md` の有無と、CLAUDE.md に `@docs/claude/active-context.md` があるかを確認する。無ければ `docs/MIGRATION-0.3.2-to-0.4.md`(マーケットプレイスのリポジトリ)の手順を案内する。アンカーはあるが、`operation.md` に「前の作業の片付け」が無い場合(v0.4.0 で導入)は、同じ文書の「v0.4.0 から v0.4.3 へ」を、「前の作業の片付け」はあるが、CLAUDE.md の「合意アンカー」に `gh pr list` の 1 行が無い場合(v0.4.1 で導入)は「v0.4.1 から v0.4.3 へ」を、その行はあるが、アンカーに「AI が決めたこと」の節が無い場合(v0.4.2 で導入)は「v0.4.2 から v0.4.3 へ」を案内する。`.claude/` の 3 ファイルは変えない
+6. **合意アンカーが無い、または古い場合(v0.3.x〜v0.4.3 → v0.4.4 移行):** `docs/claude/active-context.md` の有無と、CLAUDE.md に `@docs/claude/active-context.md` があるかを確認する。無ければ `docs/MIGRATION-0.3.2-to-0.4.md`(マーケットプレイスのリポジトリ)の手順を案内する。アンカーはあるが、`operation.md` に「前の作業の片付け」が無い場合(v0.4.0 で導入)は、同じ文書の「v0.4.0 から v0.4.4 へ」を、「前の作業の片付け」はあるが、CLAUDE.md の「合意アンカー」に `gh pr list` の 1 行が無い場合(v0.4.1 で導入)は「v0.4.1 から v0.4.4 へ」を、その行はあるが、アンカーに「AI が決めたこと」の節が無い場合(v0.4.2 で導入)は「v0.4.2 から v0.4.4 へ」を、節はあるが、`operation.md` の「セッション終了手順」が `git commit` から始まる場合(v0.4.3 で導入)は「v0.4.3 から v0.4.4 へ」を案内する。`.claude/` の 3 ファイルは変えない
 7. **既存 .claude/settings.json または settings.local.json がある場合:** 上書きせず、上記「既存の設定ファイルの統合」に従って統合した下書きと**差分**を提示する
 8. 計画の承認後に適用し、移動・分割・変換の判断はすべて deviation-log.md に記録する
 

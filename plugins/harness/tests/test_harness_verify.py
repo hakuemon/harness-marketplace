@@ -972,6 +972,41 @@ class TestGitFlowSteps:
         create = [ln for ln in text.splitlines() if ln.startswith("`gh pr create")]
         assert len(create) == 1 and '--title "<規約のタイトル>"' in create[0]
 
+    def _step(self, name):
+        text = (self.SKILLS / "git-flow" / "SKILL.md").read_text(encoding="utf-8")
+        return re.search(rf"^### step {name}: .*?(?=^### |^## |\Z)", text, re.S | re.M).group(0)
+
+    def test_scope_is_what_the_human_asked(self):
+        """「コミットして」で push や PR まで進まない。未採用のプロジェクトでは使わない(v0.4.4)。"""
+        guard = self._step("0")
+        assert "1. `docs/claude/git-flow.md` があるか" in guard
+        assert re.search(r"^\| 「コミットして」 \| step 4", guard, re.M)
+        assert re.search(r"^\| 「push して」 \| step 5", guard, re.M)
+        text = (self.SKILLS / "git-flow" / "SKILL.md").read_text(encoding="utf-8")
+        assert re.search(r"^- \*\*MERGE_MODE\*\*: `manual` として扱い", text, re.M)
+        head = text.split("---")[1]
+        assert "docs/claude/git-flow.md があるプロジェクトだけ" in head and "そこで止まる" in head
+
+    def test_unapproved_data_loss_stops_before_commit(self):
+        """🔴 に書くだけで済ませない。設計書を直すのは、🟡 と 🔴 を拾ったあと(v0.4.4)。"""
+        items = re.findall(r"^(\d)\. \*\*(.+?)\*\*", self._step("2b"), re.M)
+        assert [n for n, _ in items] == [str(i) for i in range(1, 7)]
+        order = [t for _, t in items]
+        assert order == ["アンカー", "止まって聞くもの", "🟡 を作る", "🔴 に上げる", "数を見る", "正典"]
+        danger = "データの削除・上書き・切り捨て、外部への公開や送信、権限の拡大"
+        assert danger in self._step("2b")
+        operation = (self.SKILLS / "init" / "templates" / "operation.md.template"
+                     ).read_text(encoding="utf-8")
+        assert danger in next(ln for ln in operation.splitlines() if ln.startswith("4. **Code**"))
+
+    def test_task_is_closed_before_commit(self):
+        """完了の印が無いままマージすると、次のセッションが同じタスクを選ぶ(v0.4.4)。"""
+        assert "`[x]`" in self._step("3")
+        operation = (self.SKILLS / "init" / "templates" / "operation.md.template"
+                     ).read_text(encoding="utf-8")
+        end = operation.split("## セッション終了手順")[1].split("\n## ")[0]
+        assert "git commit" not in end and "人間が頼んだ範囲だけ" in end
+
     def test_numbers_in_shipped_rules_match_headings(self):
         steps = dict(self._headings())
         text = (self.SKILLS / "init" / "templates" / "harness-rules.json.template"
@@ -1007,10 +1042,13 @@ class TestAnchorWording:
 
     def test_cleanup_is_in_the_always_loaded_file(self):
         """operation.md は必要なときしか読まれない。片付けの合図は CLAUDE.md にも要る。"""
-        cleanup, *rest = self._anchor_bullets()
+        cleanup, choose, *rest = self._anchor_bullets()
         for word in ("最初の仕事の前", "計画だけ", "gh pr list", "--state all",
                      "マージ済み", "マージ待ち", "消さない"):
             assert word in cleanup, word
+        # 次のタスクの選び方も、operation.md と checklist.md だけでは Haiku が飛ばした(v0.4.4)
+        for word in ("次のタスクを選ぶ前", "`git pull`", "gh pr list --state open", "「空」のときも", "計画だけ"):
+            assert word in choose, word
         assert rest == self.TESTED
 
     def test_cleanup_points_to_an_existing_heading(self):
@@ -1044,6 +1082,14 @@ class TestAnchorWording:
         steps = self._read("operation.md.template").split("## セッション開始手順")[1]
         assert "gh pr list --state open" in steps.split("### ")[0]
         assert "gh pr list --state open" in self._read("checklist.md.template")
+
+    def test_base_is_updated_before_choosing_a_task(self):
+        """アンカーが空で手元の base が古いと、マージ済みのタスクが「未着手」に見える(v0.4.4)。"""
+        steps = self._read("operation.md.template").split("## セッション開始手順")[1].split("### ")[0]
+        pull, choose = steps.index("`git pull` で最新にし"), steps.index("最優先タスクを 1 つだけ選ぶ")
+        assert pull < choose and "アンカーが空のときも省かない" in steps
+        # Haiku は operation.md だけに書くと飛ばした。先に読む checklist.md にも置く
+        assert "base で `git pull` し" in self._read("checklist.md.template")
 
     def test_advisory_heading_covers_confirm(self):
         """advisory の節には action: ask のルールも出る。見出しで NEVER と言い切らない(v0.4.3)。"""
@@ -1123,6 +1169,46 @@ class TestInitGitIgnoreCommand:
 # init の配置コマンド(v0.3.2)— SKILL.md のコードブロックをそのまま実行する
 # ---------------------------------------------------------------------------
 
+class TestInitDraftExclude:
+    """下書きは秘密を含みうる。init が中断しても git add -A に入らないこと(v0.4.4)。"""
+
+    SKILL = Path(__file__).parent.parent / "skills" / "init" / "SKILL.md"
+
+    def _run(self, root, sub="."):
+        blocks = [b for b in re.findall(r"```bash\n(.*?)```",
+                                        self.SKILL.read_text(encoding="utf-8"), re.S)
+                  if "info/exclude" in b]
+        assert len(blocks) == 1
+        return subprocess.run(["bash", "-c", blocks[0]], cwd=root / sub, capture_output=True, text=True)
+
+    def _repo(self, tmp_path, sub="."):
+        root = tmp_path / "my project"
+        (root / sub / "harness-draft").mkdir(parents=True)
+        (root / sub / "harness-draft" / "settings.local.json").write_text("{}", encoding="utf-8")
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        return root
+
+    def _added(self, root):
+        return subprocess.run(["git", "add", "-A", "--dry-run"], cwd=root, check=True,
+                              capture_output=True, text=True).stdout
+
+    @pytest.mark.parametrize("sub", [".", "packages/app"])
+    def test_draft_is_not_added(self, tmp_path, sub):
+        root = self._repo(tmp_path, sub)
+        assert "harness-draft" in self._added(root)
+        for _ in range(2):  # 2 回動かしても行は増えない
+            proc = self._run(root, sub)
+            assert proc.returncode == 0 and proc.stdout == "追跡中の下書き:\n"
+        assert "harness-draft" not in self._added(root)
+        lines = (root / ".git" / "info" / "exclude").read_text(encoding="utf-8").splitlines()
+        assert lines.count("harness-draft/") == 1
+
+    def test_tracked_draft_is_reported(self, tmp_path):
+        root = self._repo(tmp_path)
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        assert "harness-draft/settings.local.json" in self._run(root).stdout
+
+
 class TestInitPlacementCommand:
     SKILL = Path(__file__).parent.parent / "skills" / "init" / "SKILL.md"
     NAMES = ("harness-rules.json", "settings.json", "settings.local.json")
@@ -1130,7 +1216,7 @@ class TestInitPlacementCommand:
     def _run(self, tmp_path, existing=(), missing=(), prelude=""):
         blocks = [b for b in re.findall(r"```bash\n(.*?)```",
                                         self.SKILL.read_text(encoding="utf-8"), re.S)
-                  if "harness-draft" in b]
+                  if "harness-backup" in b]
         assert len(blocks) == 1
         root, home = tmp_path / "my project", tmp_path / "home"
         (root / "harness-draft").mkdir(parents=True)
