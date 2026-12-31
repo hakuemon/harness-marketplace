@@ -3,7 +3,7 @@
 | ファイル | 対象 | 件数 | 目的 |
 |---|---|---|---|
 | `test_harness_guard.py` | `scripts/harness-guard.py` | 109 | ルール強制の判定と失敗時挙動(設計レビュー指摘1) |
-| `test_harness_verify.py` | `scripts/harness-verify.py`・出荷テンプレート・init の配置コマンド | 132 | 整合検証・描画・lint(設計レビュー指摘2) |
+| `test_harness_verify.py` | `scripts/harness-verify.py`・出荷テンプレート・init の配置コマンド | 136 | 整合検証・描画・lint(設計レビュー指摘2) |
 | `test_release_version.py` | `plugin.json`・`marketplace.json`・README | 1 | 配布する版号の一致(v0.4.0) |
 
 件数は parametrize の展開後。増減したらこの表も更新する。
@@ -64,7 +64,7 @@ PreToolUse フックの実呼び出しを再現し、**終了経路の不変条�
 | git-flow との同期 | git-flow スキルと init が挙げる git 系ルールが、テンプレートに在ること(v0.3.2) |
 | git-flow の step 番号 | 順番(見直し → 検証 → コミット → push)と、ルールの理由文が指す番号が見出しと合うこと(v0.4.1) |
 | init の git の確認 | SKILL.md のコマンドを一時リポジトリで実行し、3 つの状態を見分けられること。フックに止められないこと(v0.4.1) |
-| 合意アンカーの文面 | CLAUDE.md の雛形に片付けの 1 行があり、指す見出しが operation.md に在ること。要約後の動きを確かめた 3 文が変わっていないこと。operation.md の手順が、git-flow を使わないプロジェクトに無いファイルを指さないこと(v0.4.2) |
+| 合意アンカーの文面 | CLAUDE.md の雛形に片付けの 1 行があり、指す見出しが operation.md に在ること。要約後の動きを確かめた 3 文が変わっていないこと。operation.md の手順が、git-flow を使わないプロジェクトに無いファイルを指さないこと(v0.4.2)。「合意した判断」と「AI が決めたこと」の節が分かれ、operation.md・git-flow の手順・PR の 🟡 が同じ分け方を指すこと(v0.4.3) |
 | init の配置コマンド | SKILL.md のコードブロックをそのまま実行し、控え・一致確認・途中停止を検証(v0.3.2) |
 
 ## 既知の偽陽性テストの扱い

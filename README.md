@@ -23,7 +23,7 @@
 harness-marketplace/
 ├── .claude-plugin/marketplace.json    # 配布カタログ
 └── plugins/harness/                   # プラグイン本体(共通・不変層)
-    ├── .claude-plugin/plugin.json     # version 0.4.2
+    ├── .claude-plugin/plugin.json     # version 0.4.3
     ├── hooks/hooks.json               # PreToolUse: 編集系 + Bash で harness-guard を起動
     ├── scripts/                       # Python3 標準ライブラリのみ
     │   ├── harness-guard.py           # ルール強制エンジン
@@ -34,7 +34,7 @@ harness-marketplace/
     │   │   └── templates/             # 生成物の雛形(プロジェクト固有・可変層の源)
     │   ├── verify/                    # /harness:verify
     │   └── git-flow/                  # 出荷ワークフロー
-    └── tests/                         # pytest(guard / verify)
+    └── tests/                         # pytest(guard / verify / 版号)
 ```
 
 ## 設計
@@ -98,7 +98,7 @@ harness-marketplace/
 
 ## v0.3.2 の変更点
 
-新機能なし。Dashboard への導入で見つかった 3 件の修正。エンジン(harness-guard.py)と検証(harness-verify.py)の動きは変わらない。
+新機能なし。既存プロジェクトへの導入で見つかった 3 件の修正。エンジン(harness-guard.py)と検証(harness-verify.py)の動きは変わらない。
 
 1. **`no-direct-push-to-base` の見逃しと誤発動を修正**: `git push origin main; echo ok`(`&&` `|` `)` の直前も)・`git -C <パス> push origin main`・`git push origin "main"`・`+main` を止める。作業ブランチの push の次の行に `git switch main` があっても止めない
 2. **`no-force-push` を雛形に追加**: git-flow スキルは「L2 で禁止」と説明していたが、雛形に無かった。git-flow 採用時に生成し、作業ブランチへの force push と `--force-with-lease` も止める
@@ -135,7 +135,7 @@ harness-marketplace/
 
 **文書だけのもの**: アンカーの説明コメントを消さない注意と、日時へのタイムゾーンの追加、移行時に動作確認の項目を引き継ぐ手順、承認後に checklist へ起票する 1 文、verify と git-flow のスキルに残っていた古い記述。
 
-**導入済みのプロジェクト**: [docs/MIGRATION-0.3.2-to-0.4.md](docs/MIGRATION-0.3.2-to-0.4.md)(今は v0.4.2 までまとめて移行できる)。**移行の前でも、`.claude/settings.local.json` がコミットされていないかを確かめることをすすめる**(`git ls-files .claude/settings.local.json` が何も出さなければよい)。
+**導入済みのプロジェクト**: [docs/MIGRATION-0.3.2-to-0.4.md](docs/MIGRATION-0.3.2-to-0.4.md)(今は v0.4.3 までまとめて移行できる)。**移行の前でも、`.claude/settings.local.json` がコミットされていないかを確かめることをすすめる**(`git ls-files .claude/settings.local.json` が何も出さなければよい)。
 
 ## v0.4.2 の変更点
 
@@ -147,7 +147,24 @@ harness-marketplace/
 
 **文書だけのもの**: git-flow を使わないプロジェクトでの読み替え(正典の一覧、導入前からの失敗、検証コマンドの置き場)を `operation.md` の 1 つの表にまとめた。逸脱ログの書き手を「決めるのは人間、記入は Claude もする」に直した。移行手順に、抜けていた書き換え 2 件、逸脱ログの「適用元」の更新、GitHub のリモートが無い場合を足した。
 
-**導入済みのプロジェクト**: [docs/MIGRATION-0.3.2-to-0.4.md](docs/MIGRATION-0.3.2-to-0.4.md)。v0.3.x、v0.4.0、v0.4.1 のどれからも、直接 v0.4.2 へ移行できる。プラグインを更新するだけでは CLAUDE.md は変わらないので、片付けの抜けは残る。
+**導入済みのプロジェクト**: [docs/MIGRATION-0.3.2-to-0.4.md](docs/MIGRATION-0.3.2-to-0.4.md)。v0.3.x、v0.4.0、v0.4.1 のどれからも、直接いまの版へ移行できる。プラグインを更新するだけでは CLAUDE.md は変わらないので、片付けの抜けは残る。
+
+## v0.4.3 の変更点
+
+新機能なし。実機テストと、2 つの既存プロジェクトの移行で見つかった抜けの修正。スクリプト(harness-guard.py、harness-verify.py)、`.claude/` の 3 ファイルの形式、CLAUDE.md の雛形は変わらない。
+
+**挙動が変わるもの**
+
+1. **合意と、AI が決めたことを分けて書く**: 計画を承認すると、Sonnet が、人間の触れていない細部(保存先の決め方、読み込みに失敗したときの動きなど)まで、アンカーの「合意した判断」に書くことがあった(5 回中 4 回)。合意に入った判断は PR の 🟡 に出ないので、人間が気づく機会が無くなる。アンカーに「AI が決めたこと(人間は未確認)」の節を足し、合意に数えるのは人間が言葉で決めたか選んだことだけにした。🟡 には、この節の内容も入れる
+2. **マージ待ちのタスクを、もう一度始めない**: base に戻ると、マージ待ちの作業は `checklist.md` でまだ「未着手」に見える。次のタスクを選ぶ前に、開いている PR を調べる
+3. **計画だけを頼まれたときは、ビルドやテストを動かさない**: 承認されて、コードに触る前に動かす。壊れていることに気づくのは、計画のあとになる
+4. **リモートが無いプロジェクトで、base に取り込む前に合意を消さない**: タスクが完了でも、取り込んでいないコミットがあれば、人間に確認する
+
+**文書だけのもの**: 前からの失敗が残る検証にはチェックを付けない、導入前からの失敗を逸脱ログの残課題に重ねて書かない、PR のタイトル・本文・`checklist.md` の場所がプロジェクトごとに違う場合。`rules.md` の advisory の見出しから NEVER を外した(CONFIRM のルールも載るため。新しく init するプロジェクトだけに効く)。起草の場所、フックの `onFailure`、verify の仕様の細部、スモークテスト 2 の条件。README と git-flow スキルに残っていた、ほかのプロジェクトの名前を一般的な言い方に直した。
+
+**実機テストの結果**(2026-12-31、v0.4.2 と同じ会話で比べた): 人間の触れていない細部を合意に書かなかったのは、Sonnet が 0 / 3 → 5 / 5、Haiku が 0 / 2 → 4 / 5。マージ待ちのタスクは、2 つのモデルを合わせて 0 / 3 → 5 / 5 で選ばなくなった。Haiku には弱点が残る。上限を超えたときの扱いのような細部を合意に混ぜることや、PR の 🟡 で AI の判断を「合意済み」と説明することがあるので、「合意した判断」の節と 🟡 は人間も目を通す。回数と未確認の点は [設計書の §11](docs/design/architecture.md#11-確かめたことと未確認のこと) にある。
+
+**導入済みのプロジェクト**: [docs/MIGRATION-0.3.2-to-0.4.md](docs/MIGRATION-0.3.2-to-0.4.md)。v0.3.x 以降のどの版からも、直接 v0.4.3 へ移行できる。プラグインを更新するだけでは、アンカーと `operation.md` は変わらない。
 
 ## インストール
 
@@ -160,11 +177,11 @@ harness-marketplace/
 
 **インストール/更新後は必ず: セッションを再起動 → `/hooks` で PreToolUse に harness@meta-harness 由来のフック 2 件(編集系・Bash)が見えることを確認**してから運用・テストを開始する。
 
-## スモークテスト(v0.2.x 受け入れ基準)
+## スモークテスト(強制の層が効いているかの確認)
 
 0. **フック実在**: 再起動後、`/hooks` にプラグイン由来の 2 エントリがあること(無ければ再起動・再インストール)
 1. **L1 貫通**: bypassPermissions 中に `.claude/harness-rules.json` の Edit が deny されること
-2. **L2 NEVER**: `git push --force` が通常・bypass の両モードでブロックされ、理由が表示されること
+2. **L2 NEVER**(git-flow を採用しているとき。`no-force-push` ルールで止まるので、採用していなければ飛ばす): `git push --force` が通常・bypass の両モードでブロックされ、理由が表示されること
 3. **L2 CONFIRM**: 対象パス編集が、auto/acceptEdits=割り込みダイアログ / bypass=deny+停止報告になること(通常モードでは確認ダイアログに `[plugin:harness]` と理由文が出ること)
 4. **入力仕様**: bypass 中の CONFIRM が「自律実行中のため停止」の専用文言で deny されること(=モード検出が機能している実証)
 5. **失敗時挙動**: ファイル不在→警告のみで続行 / JSON 破損→deny(人間修復→回復まで一周確認)
@@ -177,11 +194,11 @@ harness-marketplace/
 
 ## アップデートの流れ
 
-1. 修正 → `plugin.json` と `marketplace.json` の version を上げる(上げないと配信されない)
+1. 修正 → `plugin.json` と `marketplace.json` の version を上げる(上げないと配信されない)。README の「構造」の版号と、ロードマップの「現在」も合わせ、「v○.○.○ の変更点」の節を足す(そろっていないとテストが落ちる)
 2. push → 各環境で更新する。セッション内なら `/plugin marketplace update meta-harness`(導入済みプラグインも更新される)。ターミナルなら `claude plugin marketplace update meta-harness` のあとに `claude plugin update harness@meta-harness`(前者だけではプラグインは旧版のまま)
 3. `/reload-plugins` またはセッション再起動 → `/hooks` でフック実在確認(スモークテスト #0)
 
-**v0.2.0 で init 済みのプロジェクトへの適用:** `.claude/harness-rules.json` は人間編集のため、`protect-harness-files-bash` ルール(templates/harness-rules.json.template 参照)を**人間が手動で追記**し、rules.md の生成節を再生成する。または /harness:init を再実行して移行差分の提示を受ける。
+**v0.2.0 で init 済みのプロジェクトへの適用:** `.claude/harness-rules.json` は人間編集のため、`protect-harness-files-bash` ルール(templates/harness-rules.json.template 参照)を**人間が手動で追記**し、rules.md の生成節を再生成する。または /harness:init を再実行して移行差分の提示を受ける。続けて [v0.2.2 → v0.3](docs/MIGRATION-0.2.2-to-0.3.md)、[v0.3.x → v0.4.3](docs/MIGRATION-0.3.2-to-0.4.md) の順に進む。
 
 ## ロードマップ
 
@@ -195,7 +212,8 @@ harness-marketplace/
 - **v0.3.2**: push を止めるルールと init の手順の修正
 - **v0.4.0**: 認知ドリフト防止と人間レビュー支援の 3 本柱(合意アンカー、3 段階の仕分け、正典の同期)
 - **v0.4.1**: アンカーの片付け、検証の順番、verify と init の抜けの修正
-- **v0.4.2**(現在): 計画だけを頼まれたときの片付けの抜けと、移行手順・雛形の文章の修正
+- **v0.4.2**: 計画だけを頼まれたときの片付けの抜けと、移行手順・雛形の文章の修正
+- **v0.4.3**(現在): 合意と AI の判断の書き分け、マージ待ちのタスクの見落としなど、実際の移行で見つかった抜けの修正
 
 **方針**
 

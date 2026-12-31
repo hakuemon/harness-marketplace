@@ -4,7 +4,7 @@
 
 - 出典: Claude Code 公式ドキュメント「Hooks reference」 https://code.claude.com/docs/en/hooks
   および「How Claude remembers your project」 https://code.claude.com/docs/en/memory
-- 確認日: 2026-06-12(Hooks はイベント数が頻繁に増えている。メジャー更新時に再確認すること)
+- 確認日: 2026-06-12(`onFailure` の行だけは 2026-12-31。Hooks はイベント数が頻繁に増えている。メジャー更新時に再確認すること)
 
 ## Hooks とは
 
@@ -107,6 +107,8 @@ permission rule 構文でツール名+引数を見て、ハンドラの起動自
 | `prompt` | 単発の LLM 評価。yes/no 決定を返す | 意味判定(v0.2.x 候補) |
 | `agent` | Read/Grep 等を使えるサブエージェントで検証(実験的) | 高度な意味判定(将来) |
 
+**`onFailure`**(`command` / `http` / `mcp_tool`。2.1.295 以降、`mcp_tool` は 2.1.328 以降): フックが起動できない、時間切れ、0 と 2 以外の終了コード、JSON が不正、などで失敗したときに、元の操作を進めるか(`"continue"`)止めるか(`"block"`)を選ぶ。書かなければ、多くのイベントでは操作が進む。ガードレールのフックには `"block"` を付ける(meta-harness は v0.3.1 から)。`Stop` 系のイベントと、`async` のフックには効かない。
+
 共通フィールド: `timeout`(command 等は既定600秒、prompt 30秒)、`async`(バックグラウンド)、`asyncRewake`(exit 2 で Claude を起こす)、`statusMessage`、`once`(スキルフロントマター限定)。
 
 ## command フックの2形式
@@ -131,7 +133,7 @@ permission rule 構文でツール名+引数を見て、ハンドラの起動自
 |---|---|
 | 0(出力なし) | 「決定なし」— 通常の許可フローへ。**承認ではない** |
 | **2** | ブロック(PreToolUse ならツール中止、Stop なら継続強制) |
-| 1 | **非ブロックエラー — 処理は続行してしまう。** ポリシー強制に exit 1 を使うのは典型的バグ |
+| 1 | **非ブロックエラー — 処理は続行してしまう**(`onFailure: "block"` があれば止まる)。 ポリシー強制に exit 1 を使うのは典型的バグ |
 
 JSON での精密制御(PreToolUse は専用スキーマ、他イベントの多くはトップレベル `decision`):
 

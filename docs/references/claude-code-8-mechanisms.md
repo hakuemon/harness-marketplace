@@ -51,7 +51,7 @@
 
 | バージョン | 使用する機構 |
 |---|---|
-| v0.1(現在) | CLAUDE.md(生成物として)/ Skills / Plugins |
-| v0.2(計画) | + Hooks(NEVER ルール強制エンジン) |
-| v0.5(計画) | + Subagents(レビュー・検証ワーカー) |
+| v0.1 | CLAUDE.md(生成物として)/ Skills / Plugins |
+| v0.2 以降(現在) | + Hooks(NEVER / CONFIRM ルールの強制)+ Auto memory |
+| 凍結中 | Subagents(レビュー・検証ワーカー)。採否は v0.4 を実際の作業で使ってから決める |
 | スコープ外 | MCP / Code intelligence / Agent teams(必要になった時点で再検討) |

@@ -112,7 +112,8 @@ disable-model-invocation: true
 **git ワークフロー(git-flow)の生成(v0.2.2・採用時のみ):**
 - `docs/claude/git-flow.md` を `git-flow.md.template` から生成。プレースホルダを Phase 1 の回答で置換する: `{{BASE_BRANCH}}` / `{{TYPE_VOCABULARY}}`(表形式)/ `{{COMMIT_LANG}}` / `{{MERGE_STRATEGY}}` / `{{MERGE_MODE}}` / `{{BRANCH_EXAMPLES}}` / `{{VERIFY_CHECKLIST}}` / `{{VERIFY_COMMANDS}}` / `{{CANONICAL_DOCS}}` / `{{KNOWN_FAILURES}}`。検証コマンドは CLAUDE.md のビルド/テストコマンドと一致させる
   - `{{CANONICAL_DOCS}}` は 1 件 1 行の表(例: `| docs/design/ | 設計の判断 | 設計の判断が変わるとき |`)。1 件も無ければ `| なし | - | - |`
-  - `{{KNOWN_FAILURES}}` も 1 件 1 行の表。失敗が無ければ `| なし | - | - |`。検証を実行していなければ `| 未確認 | - | - |` とし、deviation-log.md の残課題に書く
+  - `{{KNOWN_FAILURES}}` も 1 件 1 行の表。失敗が無ければ `| なし | - | - |`。検証を実行していなければ `| 未確認 | - | - |` とし、deviation-log.md の残課題に「検証コマンドを 1 回実行する」と書く。失敗そのものは、残課題に重ねて書かない
+  - PR のタイトルや本文の決まりが別のファイル(CONTRIBUTING.md など)にあれば、git-flow.md に写さず、「PR テンプレート」の節にそのファイルの場所を書く。本文の 4 枠は、差分の承認を得てそのファイルに足す
 - `.claude/harness-rules.json` に **`no-direct-push-to-base` ルールを追加**(harness-rules.json.template の該当ルールを含める)。`{{BASE_BRANCH}}` を実際の base 名に置換する
 - 同じく **`no-force-push` ルールを追加**する(v0.3.2。置換する値は無い)。作業ブランチへの force push も止まることをユーザーに伝える
 - **push 系 2 ルールの机上テスト**: 置換後の regex を python3 の re.search で真陽性・偽陽性両方を検証して提示する。承認を得てからルールを確定する
@@ -148,7 +149,7 @@ disable-model-invocation: true
 3. **既存 rules.md がある場合(v0.1 → v0.2 移行):** NEVER/CONFIRM ルールを抽出し、層分類(interview.md のフロー)を適用して harness-rules.json への変換案を提示する。rules.md の該当節は生成式に置き換える
 4. **既存 harness-rules.json がある場合(v0.2 → v0.2.1 移行):** `protect-harness-files-bash` の有無を確認し、無ければ追加差分を提示する(ルールファイルは人間編集のため、**差分の適用は人間に依頼する**)。既存 path_glob ルールへの companion 追加も提案する
 5. **rules.md の生成節が旧形式の場合(v0.2.2 以前 → v0.3 移行):** `BEGIN GENERATED` / `END GENERATED` のマーカー対が 3 節そろっているかを確認する。無ければ `docs/MIGRATION-0.2.2-to-0.3.md`(マーケットプレイスのリポジトリ)の手順を案内する。順番は、マーカー差し替え → render の dry-run → 承諾 → render → check
-6. **合意アンカーが無い、または古い場合(v0.3.x〜v0.4.1 → v0.4.2 移行):** `docs/claude/active-context.md` の有無と、CLAUDE.md に `@docs/claude/active-context.md` があるかを確認する。無ければ `docs/MIGRATION-0.3.2-to-0.4.md`(マーケットプレイスのリポジトリ)の手順を案内する。アンカーはあるが、`operation.md` に「前の作業の片付け」が無い場合(v0.4.0 で導入)は、同じ文書の「v0.4.0 から v0.4.2 へ」を、「前の作業の片付け」はあるが、CLAUDE.md の「合意アンカー」に `gh pr list` の 1 行が無い場合(v0.4.1 で導入)は「v0.4.1 から v0.4.2 へ」を案内する。`.claude/` の 3 ファイルは変えない
+6. **合意アンカーが無い、または古い場合(v0.3.x〜v0.4.2 → v0.4.3 移行):** `docs/claude/active-context.md` の有無と、CLAUDE.md に `@docs/claude/active-context.md` があるかを確認する。無ければ `docs/MIGRATION-0.3.2-to-0.4.md`(マーケットプレイスのリポジトリ)の手順を案内する。アンカーはあるが、`operation.md` に「前の作業の片付け」が無い場合(v0.4.0 で導入)は、同じ文書の「v0.4.0 から v0.4.3 へ」を、「前の作業の片付け」はあるが、CLAUDE.md の「合意アンカー」に `gh pr list` の 1 行が無い場合(v0.4.1 で導入)は「v0.4.1 から v0.4.3 へ」を、その行はあるが、アンカーに「AI が決めたこと」の節が無い場合(v0.4.2 で導入)は「v0.4.2 から v0.4.3 へ」を案内する。`.claude/` の 3 ファイルは変えない
 7. **既存 .claude/settings.json または settings.local.json がある場合:** 上書きせず、上記「既存の設定ファイルの統合」に従って統合した下書きと**差分**を提示する
 8. 計画の承認後に適用し、移動・分割・変換の判断はすべて deviation-log.md に記録する
 
